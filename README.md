@@ -16,7 +16,7 @@ Pick a reporter from the dropdown, or link straight to one with `?reporter=`:
 | `ca` | Fucci(CA) | G1 red, S green, G2/M yellow |
 | `h1ca` | H1.0-Fucci(CA) | as Fucci(CA), plus H1.0-Cerulean in all nuclei |
 | `qucci` | Qucci | as Fucci(CA), plus a pink tint in mid-G1 (small p27 peak) and G0 white (p27K⁻-Cerulean); needs contact inhibition on |
-| `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium from G0/G1 until it is resorbed in G2 |
+| `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium, assembled in G1 and persisting through S/G2 until it is resorbed just before M (Ford et al. 2018) |
 
 Example: `https://richiemort79.github.io/mortlab-fucci-sim/?reporter=qucci`. Any control can be set the same way, e.g. `?reporter=ca&layout=wound&hurst=0.8&D=100`.
 
@@ -31,9 +31,11 @@ Example: `https://richiemort79.github.io/mortlab-fucci-sim/?reporter=qucci`. Any
 - **Theory overlays:** growth rate λ from 2∏(r/(r+λ))^k = 1, the stable phase fractions, and the cycle-time pdf.
 - Each reporter maps (phase, progress, G0) to fluorophore intensities, which are drawn as additive channels.
 
-## Reference
+## References
 Yates CA, Ford MJ, Mort RL (2017). A multi-stage representation of cell proliferation as a Markov process.
 *Bull Math Biol* 79:2905–2928. [doi:10.1007/s11538-017-0356-4](https://doi.org/10.1007/s11538-017-0356-4)
+
+Ford MJ, Yeyati PL, Mali GR, et al., Mill P, Mort RL (2018). A cell/cilia cycle biosensor for single-cell kinetics reveals persistence of cilia after G1/S transition is a general property in cells and mice. *Dev Cell* 47:509–523. [doi:10.1016/j.devcel.2018.10.027](https://doi.org/10.1016/j.devcel.2018.10.027)
 
 ## Deploy to GitHub Pages
 ```bash

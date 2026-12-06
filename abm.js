@@ -82,7 +82,7 @@ const REPORTERS = {
     name: 'Arl13b-Fucci2a', desc: 'Fucci2a + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1', 'mVenus-hGem', 'Arl13b-Cerulean'],
     fn: (p, f, g0) => [...fucciSA(p, f, g0), 0], cilia: true,   // channel 3 carries only the cilia
-    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: G0/G1 → resorbed in G2']],
+    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: G0/G1 → resorbed just before M']],
   },
 };
 
@@ -591,7 +591,7 @@ function step() {
 
     // shape: elongated when sparse, rounder when locally confluent, round in late G2/M (mitotic rounding)
     const crowd = Math.min(1, Math.max(0, (CONF[i] - 0.3) / 0.5));
-    const arT = PH[i] === NPH - 1 && ST[i] >= 0.6 * kOf(NPH - 1) ? AR_MITOSIS : AR_SPARSE - (AR_SPARSE - AR_CROWDED) * crowd;
+    const arT = inMitosis(i) ? AR_MITOSIS : AR_SPARSE - (AR_SPARSE - AR_CROWDED) * crowd;
     AR[i] += (arT - AR[i]) * Math.min(1, DT / AR_TAU);
 
     let x = X[i] + KREP * FX[i] + mx, y = Y[i] + KREP * FY[i] + my;
@@ -693,10 +693,15 @@ const buckets = Array.from({ length: 3 * LEVELS }, () => []);
 const progress = i => (ST[i] + 1) / kOf(PH[i]);
 const intensities = (rep, i) => rep.fn(PH[i], progress(i), G0[i] === 1);
 
+// Mitosis (M) is taken as the last quarter of the G2/M phase
+const M_FRAC = 0.75;
+const inMitosis = i => PH[i] === NPH - 1 && ST[i] >= M_FRAC * kOf(NPH - 1);
+
+// Primary cilium: assembled during G1 (and in G0), persists through G1/S, S and G2, and is
+// resorbed just before mitosis (Ford et al. 2018, Dev Cell)
 function hasCilium(i) {
   if (G0[i]) return true;
-  const p = PH[i], f = progress(i);
-  return (p === 0 && f > 0.3) || p === 1 || p === 2 || (p === 3 && f < 0.25);
+  return PH[i] === 0 ? progress(i) > 0.3 : !inMitosis(i);
 }
 
 function sizeView() {
