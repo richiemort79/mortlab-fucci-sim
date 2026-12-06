@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fucci Simulator – The Mort Lab</title>
+<link rel="icon" href="https://wp.lancs.ac.uk/mortlab/files/2019/11/cropped-logo-2-270x270.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <p class="site-title"><a href="https://wp.lancs.ac.uk/mortlab/" rel="home">The Mort Lab</a></p>
+    <button type="button" class="menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Main menu toggle">
+      <svg class="icon-open" viewBox="0 0 20 20" aria-hidden="true"><rect y="3" width="20" height="2"/><rect y="9" width="20" height="2"/><rect y="15" width="20" height="2"/></svg>
+      <svg class="icon-close" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 2.1 10 8.6l6.5-6.5 1.4 1.4L11.4 10l6.5 6.5-1.4 1.4L10 11.4l-6.5 6.5-1.4-1.4L8.6 10 2.1 3.5z"/></svg>
+    </button>
+    <nav class="main-nav" id="main-nav" aria-label="Primary Site Navigation">
+      <ul>
+          <li><a href="http://wp.lancs.ac.uk/mortlab">Home</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/members/">Projects</a></li>
+          <li><a href="https://richiemort79.github.io/mortlab-gallery/">Gallery</a></li>
+          <li><a href="https://richiemort79.github.io/mortlab-publications/">Publications</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/resources/">Resources</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/mort-lab-code/">Code</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/r26fucci2a-applications/">Fucci</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/contact/">Contact</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/profiles/">Profiles</a></li>
+          <li><a href="https://wp.lancs.ac.uk/mortlab/outreach/">Outreach</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <h1>Fucci cell cycle simulator</h1>
+    <p class="intro">An agent-based model of fibroblasts that migrate and proliferate, imaged through a choice of Fucci reporters.
+      Cell cycle phase durations follow our multi-stage model (<a href="https://doi.org/10.1007/s11538-017-0356-4" target="_blank" rel="noopener">Yates, Ford &amp; Mort, 2017</a>). Change the parameters with the sliders, or click the field to add a cell.</p>
+
+    <div class="sim">
+      <aside class="panel" id="controls">
+        <div class="buttons">
+          <button type="button" id="play" class="primary" title="Start or pause the simulation (space bar)">&#10074;&#10074; Pause</button>
+          <button type="button" id="reset" title="Restart from the initial conditions below">&#8634; Reset</button>
+        </div>
+        <div id="sliders"></div>
+        <details>
+          <summary>About the model</summary>
+          <p>The cycle has four phases: G1, the G1/S transition, S and G2/M. Following the multi-stage model, phase <i>p</i> with mean duration <i>T<sub>p</sub></i>
+          is split into <i>K<sub>p</sub></i> sequential exponential steps, each with rate <i>K<sub>p</sub>/T<sub>p</sub></i>. Here <i>K<sub>p</sub></i> = <i>T<sub>p</sub></i> in hours, rounded (e.g. 10 h &rarr; <i>K</i> = 10). Each phase duration is therefore Erlang-distributed with mean
+          <i>T<sub>p</sub></i> and CV 1/&radic;<i>K<sub>p</sub></i>. At the end of G2/M the cell divides into two daughters at the start of G1.</p>
+          <p>Cells move by fractional Brownian motion, with mean squared displacement 4<i>D</i>&middot;<i>t</i><sup>2<i>H</i></sup>. The Hurst exponent <i>H</i> sets persistence: 0.5 is Brownian, above 0.5 cells keep going the way they were moving, and below 0.5 they tend to reverse. (This uses a Markovian approximation: a few Ornstein&ndash;Uhlenbeck processes per cell, with timescales from 0.1 to 300 h.) Mechanically each cell is a disc that repels overlapping neighbours. It is drawn as an ellipse of the same area, about 2.5:1 when sparse, rounding to about 1.6:1 at high local confluence and fully round in mitosis. Each cell's long axis aligns with those of the cells it touches (nematic alignment, strength set by the slider) and with its direction of travel. Cells crawl preferentially along that axis and divide along it. Cells grow from radius <i>R</i>/&radic;2 at birth to <i>R</i> at
+          division, so area doubles each cycle and division always has room. Growth stalls while a cell is compressed.
+          With contact inhibition on, a G1 cell counts as crowded when the local confluence around it (cell-covered fraction within 3 radii)
+          is above the threshold, or when it has been unable to grow. Before the restriction point, a crowded cell enters G0 at rate
+          1/<i>t</i><sub>arrest</sub>, and no crowded cell can pass the restriction point. Arrested cells resume once they have space again.</p>
+          <p>Each reporter maps the cell state to fluorophore intensities, which are drawn as additive channels.
+          Dashed lines show predictions for an uninhibited, exponentially growing population: growth rate &lambda; solves
+          2&prod;<sub>p</sub>(<i>r<sub>p</sub></i>/(<i>r<sub>p</sub></i>+&lambda;))<sup><i>K<sub>p</sub></i></sup> = 1, with <i>r<sub>p</sub></i> = <i>K<sub>p</sub></i>/<i>T<sub>p</sub></i>.</p>
+          <p class="ref">Reference: Yates CA, Ford MJ, Mort RL (2017). A multi-stage representation of cell proliferation as a Markov process.
+          <i>Bull Math Biol</i> 79:2905&ndash;2928. <a href="https://doi.org/10.1007/s11538-017-0356-4" target="_blank" rel="noopener">doi:10.1007/s11538-017-0356-4</a></p>
+        </details>
+      </aside>
+
+      <section class="viewcol">
+        <div id="viewwrap"><canvas id="view" aria-label="Simulated Fucci time-lapse"></canvas></div>
+        <div class="panel channelbar" id="channelbar" aria-label="Image channels"></div>
+        <div class="panel legendbar"><span id="repName"></span><span id="legend"></span></div>
+        <div class="panel" id="stats"></div>
+        <div class="charts">
+          <div class="panel chart"><h3>Population <span class="legend">dashed: uninhibited growth</span></h3><canvas id="cPop"></canvas></div>
+          <div class="panel chart"><h3>Phase fractions <span class="legend" id="phaseLegend"></span></h3><canvas id="cPhase"></canvas></div>
+          <div class="panel chart"><h3>Cycle time (h) <span class="legend">line: theory</span></h3><canvas id="cHist"></canvas></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap"><p>Copyright © 2026 <a href="https://wp.lancs.ac.uk/mortlab/">The Mort Lab</a></p></div>
+</footer>
+
+<script>
+(function () {
+  var toggle = document.getElementById("menu-toggle"), nav = document.getElementById("main-nav");
+  toggle.addEventListener("click", function () {
+    var open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    nav.classList.toggle("open", open);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && nav.classList.contains("open")) { toggle.click(); toggle.focus(); }
+  });
+})();
+</script>
+<script src="abm.js"></script>
+</body>
+</html>

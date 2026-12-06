@@ -1,0 +1,1012 @@
+'use strict';
+
+/* =====================================================================
+   Fucci fibroblast ABM — off-lattice, multistage cell cycle
+   Units: space in µm, time in hours.
+   Phases: 0 = G1, 1 = G1/S transition, 2 = S, 3 = G2/M  (4 = divide)
+   ===================================================================== */
+
+const W = 1000, H = 1000;   // domain (µm): square field of view
+const DT = 0.05;            // time step (h)
+const MAXC = 12000;         // hard cap on cell count (cells are held in G1 as it is approached)
+const CI_RANGE = 2.2;       // contact radius for neighbour counting (centre distance, in cell radii; touching = 2)
+const SENSE = 3;            // radius (in cell radii) over which a cell senses local confluence
+const RECORD_EVERY = 0.25;  // h between time-series samples
+const NPH = 4;
+const PHASE_NAMES = ['G1', 'G1/S', 'S', 'G2/M'];
+const PHASE_CSS = ['#ff4a3d', '#ffb43f', '#3dd96a', '#4aa8ff'];   // chart colours (reporter-independent)
+
+/* ---------------- Fucci reporters ----------------
+   Each reporter maps (phase p, progress f ∈ [0,1] within the phase, G0 flag)
+   to intensities [ch0, ch1, ch2] of its fluorescent channels, drawn additively. */
+const RGB = {
+  red:   [255, 45, 35],     // mCherry / mKO2
+  green: [45, 255, 70],     // mVenus / mAG
+  cer:   [70, 140, 255],    // Cerulean
+  white: [235, 235, 235],   // Cerulean pseudo-coloured white (Qucci G0)
+};
+const css = c => `rgb(${c.join(',')})`;
+
+// Fucci(SA)/Fucci2a: hCdt1(30/120), degraded by SCF-Skp2 at G1/S; hGem(1/110), degraded by APC/C before cytokinesis
+function fucciSA(p, f, g0) {
+  if (g0) return [1, 0];
+  switch (p) {
+    case 0: return [0.12 + 0.88 * f, 0];             // Cdt1 accumulates; early G1 dim
+    case 1: return [1 - 0.4 * f, 0.35 + 0.55 * f];   // overlap: yellow
+    case 2: return [0.6 * (1 - f) ** 2, 0.9 + 0.1 * f];
+    default: return [0, 1];
+  }
+}
+// Fucci(CA): PIP-box Cdt1(1/100)Cy(-), degraded by CUL4-DDB1 in S and re-accumulates in G2
+function fucciCA(p, f, g0) {
+  if (g0) return [1, 0];
+  switch (p) {
+    case 0: return [0.12 + 0.88 * f, 0];
+    case 1: return [1 - 0.9 * f, 0.45 * f];          // red destroyed at S onset
+    case 2: return [0, 0.5 + 0.5 * f];               // S: green only
+    default: return [0.25 + 0.75 * Math.min(1, 2 * f), 1];  // G2/M: yellow
+  }
+}
+
+const REPORTERS = {
+  sa: {
+    name: 'Fucci(SA) / Fucci2a', desc: 'mCherry-hCdt1(30/120) + mVenus-hGem(1/110)',
+    ch: [RGB.red, RGB.green], chNames: ['mCherry-hCdt1', 'mVenus-hGem'], fn: fucciSA,
+    legend: [[RGB.red, 'G1 (dim in early G1)'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.red, 'G0']],
+  },
+  h2bsa: {
+    name: 'H2B-Fucci(SA)', desc: 'Fucci(SA) + H2B-Cerulean nuclear marker for tracking',
+    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1', 'mVenus-hGem', 'H2B-Cerulean'],
+    fn: (p, f, g0) => [...fucciSA(p, f, g0), 0.55],
+    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'H2B-Cerulean (all nuclei)']],
+  },
+  ca: {
+    name: 'Fucci(CA)', desc: 'mCherry-hCdt1(1/100)Cy(−) + mVenus-hGem(1/110)',
+    ch: [RGB.red, RGB.green], chNames: ['mCherry-hCdt1(CA)', 'mVenus-hGem'], fn: fucciCA,
+    legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.red, 'G0']],
+  },
+  h1ca: {
+    name: 'H1.0-Fucci(CA)', desc: 'Fucci(CA) + H1.0-Cerulean nuclear marker for tracking',
+    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1(CA)', 'mVenus-hGem', 'H1.0-Cerulean'],
+    fn: (p, f, g0) => [...fucciCA(p, f, g0), 0.55],
+    legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.cer, 'H1.0-Cerulean (all nuclei)']],
+  },
+  qucci: {
+    name: 'Qucci', desc: 'Fucci(CA) + p27K⁻-Cerulean marking quiescent (G0) cells',
+    ch: [RGB.red, RGB.green, RGB.white], chNames: ['mCherry-hCdt1(CA)', 'mVenus-hGem', 'p27K⁻-Cerulean'],
+    // p27K⁻ is high in G0 and shows a small transient peak in mid-G1 of cycling cells (red + white = pink)
+    fn: (p, f, g0) => g0 ? [0.25, 0, 1] : [...fucciCA(p, f, false), p === 0 ? 0.4 * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
+    legend: [[RGB.red, 'G1'], [[255, 150, 160], 'mid-G1 (p27 peak)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.white, 'G0 (needs contact inhibition)']],
+  },
+  arl: {
+    name: 'Arl13b-Fucci2a', desc: 'Fucci2a + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
+    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1', 'mVenus-hGem', 'Arl13b-Cerulean'],
+    fn: (p, f, g0) => [...fucciSA(p, f, g0), 0], cilia: true,   // channel 3 carries only the cilia
+    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: G0/G1 → resorbed in G2']],
+  },
+};
+
+/* ---------------- controls ---------------- */
+// Playback speeds in simulated hours per real second (slider steps)
+const SPEEDS = [0.25, 0.5, 1, 2, 3, 5, 10, 20, 40, 80, 180];
+const CONTROLS = [
+  { group: 'Reporter', items: [
+    { id: 'reporter', label: 'Fucci reporter', type: 'select', val: 'sa',
+      options: Object.entries(REPORTERS).map(([k, r]) => [k, r.name]) },
+  ]},
+  { group: 'Cell cycle (multistage)', items: [
+    { id: 'T0', label: 'G1 mean duration', min: 1, max: 40, step: 0.5, val: 10, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 0, cycle: true },
+    { id: 'T1', label: 'G1/S mean duration', min: 0.25, max: 10, step: 0.25, val: 1.5, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 1, cycle: true },
+    { id: 'T2', label: 'S mean duration', min: 1, max: 30, step: 0.5, val: 6.5, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 2, cycle: true },
+    { id: 'T3', label: 'G2/M mean duration', min: 0.5, max: 20, step: 0.5, val: 4, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 3, cycle: true },
+  ]},
+  { group: 'Motility', items: [
+    { id: 'D', label: 'Motility coefficient D', min: 0, max: 500, step: 5, val: 25, unit: 'µm²/h', fbm: true },
+    { id: 'align', label: 'Alignment with neighbours', min: 0, max: 3, step: 0.1, val: 1, unit: '/h' },
+    { id: 'hurst', label: 'Hurst exponent H', min: 0.1, max: 0.95, step: 0.05, val: 0.75, fbm: true,
+      fmt: v => `${v.toFixed(2)} (${v > 0.5 ? 'persistent' : v < 0.5 ? 'anti-persistent' : 'Brownian'})` },
+  ]},
+  { group: 'Mechanics & crowding', items: [
+    { id: 'boundary', label: 'Boundary', type: 'select', val: 'periodic',
+      options: [['periodic', 'Periodic (wraps around)'], ['wall', 'Well edge (stop)'], ['reflect', 'Reflecting (bounce)'],
+        ['channel', 'Wound assay (wraps top/bottom)']] },
+    { id: 'R', label: 'Cell radius at division', min: 5, max: 20, step: 0.5, val: 10, unit: 'µm' },
+    { id: 'ci', label: 'Contact inhibition (G0 arrest)', type: 'check', val: true },
+    { id: 'conf', label: 'Arrest above local confluence', min: 30, max: 120, step: 5, val: 75, unit: '%' },
+    { id: 'tArrest', label: 'Time to arrest when crowded', min: 0, max: 12, step: 0.25, val: 2, unit: 'h' },
+    { id: 'rPoint', label: 'Restriction point', min: 0, max: 100, step: 5, val: 70, fmt: v => `${v}% through G1` },
+  ]},
+  { group: 'Initial conditions (on Reset)', items: [
+    { id: 'N0', label: 'Initial cells', min: 1, max: 2000, step: 1, val: 150 },
+    { id: 'layout', label: 'Seeding', type: 'select', val: 'colony',
+      options: [['uniform', 'Uniform'], ['colony', 'Central colony'], ['confluent', 'Near-confluent'], ['wound', 'Wound healing (two edges)']] },
+    { id: 'scratchW', label: 'Scratch / wound gap width', min: 50, max: 1200, step: 10, val: 500, unit: 'µm' },
+    { id: 'sync', label: 'Cycle state', type: 'select', val: 'async',
+      options: [['async', 'Asynchronous'], ['sync', 'Synchronised (start of G1)']] },
+  ]},
+  { group: 'Display', items: [
+    { id: 'speedIdx', label: 'Playback speed', min: 0, max: SPEEDS.length - 1, step: 1, val: SPEEDS.indexOf(2),
+      fmt: v => `${SPEEDS[v]} h/s` },
+    { id: 'logy', label: 'Log-scale population', type: 'check', val: false },
+  ]},
+];
+// Display state for the channel bar under the image (like a multichannel confocal TIFF)
+const P = { showC0: true, showC1: true, showC2: true, bodies: true, lut: 'composite' };
+const inputs = {};
+
+function buildControls() {
+  const root = document.getElementById('sliders');
+  for (const g of CONTROLS) {
+    const fs = document.createElement('fieldset');
+    const lg = document.createElement('legend');
+    lg.textContent = g.group;
+    fs.appendChild(lg);
+    let rowBox = null;
+    for (const c of g.items) {
+      P[c.id] = c.val;
+      const row = document.createElement('label');
+      row.className = 'ctl';
+      if (c.type === 'check') {
+        row.classList.add('check');
+        const inp = document.createElement('input');
+        inp.type = 'checkbox'; inp.checked = c.val;
+        inp.addEventListener('change', () => { P[c.id] = inp.checked; onParam(c); });
+        const lab = document.createElement('span'); lab.textContent = c.label;
+        row.append(inp, lab);
+        inputs[c.id] = { inp, row, lab };
+      } else if (c.type === 'select') {
+        const lab = document.createElement('span'); lab.textContent = c.label;
+        const sel = document.createElement('select');
+        for (const [v, t] of c.options) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+        sel.value = c.val;
+        sel.addEventListener('change', () => { P[c.id] = sel.value; onParam(c); });
+        row.append(lab, sel);
+        inputs[c.id] = { inp: sel, row };
+      } else {
+        const lab = document.createElement('span');
+        if (c.dot !== undefined) {
+          const d = document.createElement('span'); d.className = 'dot'; d.style.background = PHASE_CSS[c.dot];
+          lab.appendChild(d);
+        }
+        lab.appendChild(document.createTextNode(c.label));
+        const val = document.createElement('span'); val.className = 'val';
+        const inp = document.createElement('input');
+        inp.type = 'range'; inp.min = c.min; inp.max = c.max; inp.step = c.step; inp.value = c.val;
+        const show = () => { val.textContent = c.fmt ? c.fmt(P[c.id]) : `${P[c.id]}${c.unit ? ' ' + c.unit : ''}`; };
+        inp.addEventListener('input', () => { P[c.id] = +inp.value; show(); onParam(c); });
+        show();
+        row.append(lab, val, inp);
+        inputs[c.id] = { inp, row };
+      }
+      if (c.row) {
+        if (!rowBox) { rowBox = document.createElement('div'); rowBox.className = 'checks'; fs.appendChild(rowBox); }
+        rowBox.appendChild(row);
+      } else fs.appendChild(row);
+      if (c.id === 'scratchW') {   // one-off action: clear a strip through the centre of the current culture
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'subbtn'; b.textContent = 'Scratch a wound now';
+        b.title = 'Remove all cells in a vertical strip of this width through the centre of the dish';
+        b.addEventListener('click', () => { scratch(); updateStats(); });
+        fs.appendChild(b);
+      }
+      if (c.id === 'reporter') {
+        const d = document.createElement('div'); d.className = 'repdesc'; d.id = 'repDesc'; fs.appendChild(d);
+      }
+    }
+    root.appendChild(fs);
+  }
+}
+
+function onParam(c) {
+  if (c.id === 'hurst') FBM = fitFBM(P.hurst);
+  if (c.cycle) computeTheory();
+  if (c.id === 'logy') drawCharts();
+  if (c.id === 'reporter') {
+    updateReporterUI();
+    try { const u = new URL(location.href); u.searchParams.set('reporter', P.reporter); history.replaceState(null, '', u); } catch (e) { /* file:// */ }
+  }
+}
+
+function updateReporterUI() {
+  const rep = REPORTERS[P.reporter];
+  document.getElementById('repDesc').textContent = rep.desc;
+  document.getElementById('repName').textContent = rep.name;
+  document.getElementById('legend').innerHTML = rep.legend
+    .map(([c, t]) => `<span><span class="dot" style="background:${css(c)}"></span>${t}</span>`).join('');
+  buildChannelBar();
+}
+
+const GRAY = [235, 235, 235];
+const lutOf = (rep, k) => P.lut === 'gray' ? GRAY : rep.ch[k];
+
+function buildChannelBar() {
+  const rep = REPORTERS[P.reporter], bar = document.getElementById('channelbar');
+  bar.innerHTML = '';
+  const lab = document.createElement('span'); lab.className = 'cb-label'; lab.textContent = 'Channels';
+  bar.appendChild(lab);
+  const btn = (text, colour, key, title) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chbtn'; b.title = title;
+    b.innerHTML = `<span class="sw" style="--c:${colour}"></span>${text}`;
+    const sync = () => b.setAttribute('aria-pressed', P[key] ? 'true' : 'false');
+    b.addEventListener('click', () => { P[key] = !P[key]; sync(); });
+    b._sync = sync; sync();
+    bar.appendChild(b);
+    return b;
+  };
+  rep.ch.forEach((c, k) => btn(`C${k + 1} <span class="fl">${rep.chNames[k]}</span>`, css(lutOf(rep, k)), 'showC' + k, `Toggle channel ${k + 1} (key ${k + 1})`));
+  btn('<span class="fl">Cytoplasm</span>', 'rgb(165,165,165)', 'bodies', 'Toggle grey cytoplasm (key B)');
+  const seg = document.createElement('span'); seg.className = 'seg';
+  for (const [v, t] of [['composite', 'Composite'], ['gray', 'Grayscale']]) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', P.lut === v ? 'true' : 'false');
+    b.addEventListener('click', () => { P.lut = v; buildChannelBar(); });
+    seg.appendChild(b);
+  }
+  bar.appendChild(seg);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input, select, textarea')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const rep = REPORTERS[P.reporter];
+  let key = null;
+  if (/^[1-3]$/.test(e.key) && +e.key <= rep.ch.length) key = 'showC' + (+e.key - 1);
+  else if (e.key === 'b' || e.key === 'B') key = 'bodies';
+  if (!key) return;
+  P[key] = !P[key];
+  buildChannelBar();
+});
+
+/* ---------------- random numbers ---------------- */
+const expRand = r => -Math.log(1 - Math.random()) / r;
+let gaussSpare = null;
+function gauss() {
+  if (gaussSpare !== null) { const g = gaussSpare; gaussSpare = null; return g; }
+  let u, v, s;
+  do { u = 2 * Math.random() - 1; v = 2 * Math.random() - 1; s = u * u + v * v; } while (s >= 1 || s === 0);
+  const m = Math.sqrt(-2 * Math.log(s) / s);
+  gaussSpare = v * m;
+  return u * m;
+}
+
+// ---- fractional Brownian motion (Markovian approximation) ----
+// Per-axis displacement = white noise + Σ velocity-OU + Σ position-OU components (unit-variance OU states).
+// Non-negative weights are fitted so that per-axis MSD ≈ 2D·t^(2H) for t in 0.05–150 h; weak components are pruned.
+const FBM_TAUS = [0.1, 0.5, 2.5, 12.5, 60, 300];
+const FBM_T = Array.from({ length: 41 }, (_, k) => 0.05 * Math.pow(150 / 0.05, k / 40));
+function fbmBasis(type, tau, t) {
+  return type === 'w' ? t : type === 'v' ? tau * tau * (t / tau - 1 + Math.exp(-t / tau)) : 1 - Math.exp(-t / tau);
+}
+function nnlsFit(comps, h) {
+  const A = FBM_T.map(t => comps.map(q => fbmBasis(q.type, q.tau, t) / Math.pow(t, 2 * h)));
+  const m = comps.length, c = new Array(m).fill(1e-3), AtB = new Array(m).fill(0);
+  const AtA = Array.from({ length: m }, () => new Array(m).fill(0));
+  for (const row of A) for (let j = 0; j < m; j++) { AtB[j] += row[j]; for (let k = 0; k < m; k++) AtA[j][k] += row[j] * row[k]; }
+  for (let it = 0; it < 4000; it++) for (let j = 0; j < m; j++) {          // Lee–Seung multiplicative NNLS
+    let d = 0; for (let k = 0; k < m; k++) d += AtA[j][k] * c[k];
+    c[j] *= AtB[j] / (d + 1e-300);
+  }
+  return c;
+}
+function fitFBM(h) {
+  let comps = [{ type: 'w', tau: 0 }];
+  for (const tau of FBM_TAUS) comps.push({ type: 'v', tau }, { type: 'p', tau });
+  let c = nnlsFit(comps, h);
+  const keep = comps.map((q, j) => Math.max(...FBM_T.map(t => c[j] * fbmBasis(q.type, q.tau, t) / Math.pow(t, 2 * h))) > 0.03);
+  comps = comps.filter((_, j) => keep[j]);
+  c = nnlsFit(comps, h);
+  return comps.map((q, j) => ({ ...q, c: c[j] }));
+}
+const FBM_MAX = 1 + 2 * FBM_TAUS.length;
+let FBM = [];   // active components for the current H (refitted when the H slider moves)
+
+/* ---------------- cell state (struct of arrays) ---------------- */
+const X = new Float64Array(MAXC), Y = new Float64Array(MAXC), TH = new Float64Array(MAXC);
+const TAU = new Float64Array(MAXC), BIRTH = new Float64Array(MAXC);
+const PH = new Uint8Array(MAXC), ST = new Uint16Array(MAXC), NB = new Uint8Array(MAXC), G0 = new Uint8Array(MAXC);
+const FX = new Float64Array(MAXC), FY = new Float64Array(MAXC);
+const OU = new Float64Array(MAXC * FBM_MAX * 2);              // per-cell motility OU states (x, y per component)
+const VX = new Float64Array(MAXC), VY = new Float64Array(MAXC); // smoothed displacement (direction of travel)
+// Cell shape: TH is the long axis (nematic, i.e. defined mod π); AR is the aspect ratio of the drawn ellipse,
+// which always has the same area as the mechanical disc. Cells round up when crowded and in mitosis.
+const AR = new Float64Array(MAXC), C2 = new Float64Array(MAXC), S2 = new Float64Array(MAXC), ALN = new Float64Array(MAXC);
+const AR_SPARSE = 2.5, AR_CROWDED = 1.6, AR_MITOSIS = 1.05, AR_TAU = 0.5;   // aspect ratios; relaxation time (h)
+const ROT_NOISE = 0.1;                                                       // rotational diffusion of the axis (1/h)
+// Cell size: each cell has an ideal radius for its cycle stage, from R/√2 at birth to R at division (area doubles).
+// The actual radius relaxes towards it, but growth stalls while the cell is compressed, and division halves the area.
+// So in a packed sheet cells get smaller with each division instead of piling on top of each other.
+const RAD = new Float64Array(MAXC), OVL = new Float64Array(MAXC), CONF = new Float64Array(MAXC);
+const GROW_TAU = 1;                   // h: relaxation time towards the ideal size when there is room
+const KREP = 0.4;                    // fraction of overlap resolved per step (repulsion stiffness)
+const COMPRESSED = 0.15;              // summed overlap (in units of own radius) above which growth stalls
+let committed = 0;                    // cells past G1 (each will add one cell when it divides)
+const cumT = new Float64Array(NPH + 1);
+function updateCumT() { cumT[0] = 0; for (let p = 0; p < NPH; p++) cumT[p + 1] = cumT[p] + P['T' + p]; }
+function idealRadius(i) {
+  const p = PH[i], prog = (cumT[p] + ST[i] / kOf(p) * P['T' + p]) / cumT[NPH];   // expected fraction of cycle completed
+  return P.R * Math.sqrt((1 + Math.min(1, prog)) / 2);
+}
+function setRadius(i) { RAD[i] = idealRadius(i); OVL[i] = 0; }
+const NEXT = new Int32Array(MAXC);
+let n = 0, t = 0, nextRecord = 0;
+let series = [];        // {t, n, f:[NPH], g0}
+let cycleTimes = [];    // measured birth→division times
+
+// Number of stages is tied to duration: one stage per hour (k = T rounded, at least 1), so each stage averages ~1 h
+const stagesFor = T => Math.max(1, Math.round(T));
+const kOf = p => stagesFor(P['T' + p]);
+const rateOf = p => kOf(p) / P['T' + p];
+
+function addCell(x, y, phase, stage, birth, theta) {
+  if (n >= MAXC) return -1;
+  const i = n++;
+  X[i] = x; Y[i] = y;
+  TH[i] = theta ?? Math.random() * 2 * Math.PI;
+  PH[i] = phase; ST[i] = stage;
+  TAU[i] = expRand(rateOf(phase));
+  BIRTH[i] = birth;
+  NB[i] = 0; G0[i] = 0; VX[i] = 0; VY[i] = 0; AR[i] = AR_SPARSE; ALN[i] = 0;
+  for (let k = i * FBM_MAX * 2, e = k + FBM_MAX * 2; k < e; k++) OU[k] = gauss();   // stationary start
+  if (phase > 0) committed++;
+  setRadius(i);
+  return i;
+}
+
+function removeCell(i) {
+  if (PH[i] > 0) committed--;
+  const j = --n;
+  if (i === j) return;
+  X[i] = X[j]; Y[i] = Y[j]; TH[i] = TH[j]; TAU[i] = TAU[j]; BIRTH[i] = BIRTH[j];
+  PH[i] = PH[j]; ST[i] = ST[j]; NB[i] = NB[j]; G0[i] = G0[j]; RAD[i] = RAD[j]; OVL[i] = OVL[j];
+  VX[i] = VX[j]; VY[i] = VY[j]; AR[i] = AR[j]; ALN[i] = ALN[j]; OU.copyWithin(i * FBM_MAX * 2, j * FBM_MAX * 2, (j + 1) * FBM_MAX * 2);
+}
+
+/* ---------------- theory ---------------- */
+const TH_ = { mean: 0, cv: 0, lambda: 0, frac: new Array(NPH).fill(0), stageCdf: [], pdfT: [], pdf: [], tmax: 60 };
+
+function computeTheory() {
+  const k = [], T = [];
+  for (let p = 0; p < NPH; p++) { k.push(kOf(p)); T.push(P['T' + p]); }
+  const r = k.map((kk, i) => kk / T[i]);
+  const mean = T.reduce((a, b) => a + b, 0);
+  const variance = T.reduce((s, Ti, i) => s + Ti * Ti / k[i], 0);
+  TH_.mean = mean;
+  TH_.cv = Math.sqrt(variance) / mean;
+
+  // Malthusian growth rate: 2 * prod (r/(r+λ))^k = 1
+  const f = lam => Math.log(2) + k.reduce((s, kk, i) => s + kk * Math.log(r[i] / (r[i] + lam)), 0);
+  let lo = 0, hi = 1;
+  while (f(hi) > 0) hi *= 2;
+  for (let it = 0; it < 80; it++) { const m = 0.5 * (lo + hi); if (f(m) > 0) lo = m; else hi = m; }
+  const lam = 0.5 * (lo + hi);
+  TH_.lambda = lam;
+
+  // Stable stage distribution: c_1 ∝ 1/(λ+r_1), c_n = c_{n-1} r_{n-1}/(λ+r_n)
+  const stages = [];
+  let prev = null;
+  for (let p = 0; p < NPH; p++) for (let j = 0; j < k[p]; j++) {
+    const c = prev === null ? 1 / (lam + r[p]) : prev.c * prev.r / (lam + r[p]);
+    prev = { p, j, c, r: r[p] };
+    stages.push(prev);
+  }
+  const tot = stages.reduce((s, x) => s + x.c, 0);
+  TH_.frac = new Array(NPH).fill(0);
+  let acc = 0;
+  TH_.stageCdf = stages.map(s => { TH_.frac[s.p] += s.c / tot; acc += s.c / tot; return { p: s.p, j: s.j, cum: acc }; });
+
+  // Cycle-time pdf: convolution of the phase Erlang densities on a grid
+  const tmax = mean + 5 * Math.sqrt(variance);
+  const N = 500, h = tmax / N;
+  const erlang = p => {
+    const lf = lfact(k[p] - 1), out = new Float64Array(N + 1);
+    for (let i = 0; i <= N; i++) {
+      const ti = i * h;
+      out[i] = ti === 0 ? (k[p] === 1 ? r[p] : 0)
+        : Math.exp(k[p] * Math.log(r[p]) + (k[p] - 1) * Math.log(ti) - r[p] * ti - lf);
+    }
+    return out;
+  };
+  const conv = (a, b) => {
+    const out = new Float64Array(N + 1);
+    for (let i = 0; i <= N; i++) { let s = 0; for (let m = 0; m <= i; m++) s += a[m] * b[i - m]; out[i] = s * h; }
+    return out;
+  };
+  let pdf = erlang(0);
+  for (let p = 1; p < NPH; p++) pdf = conv(pdf, erlang(p));
+  TH_.pdf = pdf;
+  TH_.pdfT = Array.from({ length: N + 1 }, (_, i) => i * h);
+  TH_.tmax = tmax;
+  drawCharts();
+}
+function lfact(m) { let s = 0; for (let i = 2; i <= m; i++) s += Math.log(i); return s; }
+
+/* ---------------- initialisation ---------------- */
+function reset() {
+  n = 0; t = 0; nextRecord = 0; series = []; cycleTimes = []; committed = 0; stepCount = 0;
+  updateCumT();
+  const R = P.R;
+  const sample = () => {
+    if (P.sync === 'sync') return { p: 0, j: 0 };
+    const u = Math.random();
+    for (const s of TH_.stageCdf) if (u <= s.cum) return s;
+    return TH_.stageCdf[TH_.stageCdf.length - 1];
+  };
+  let N0 = P.N0;
+  if (P.layout === 'confluent') N0 = Math.min(MAXC, Math.round(0.8 * W * H / (Math.PI * R * R)));
+  // Wound healing: near-confluent sheets against the left and right edges, empty gap in the middle
+  const sheetW = Math.max(2 * R, (W - P.scratchW) / 2);
+  if (P.layout === 'wound') {
+    N0 = Math.min(MAXC, Math.round(0.75 * 2 * sheetW * H / (Math.PI * R * R)));
+    if (P.boundary === 'periodic') {   // full wrap would join the two sheets across the edge
+      P.boundary = 'channel'; inputs.boundary.inp.value = 'channel';
+    }
+  }
+  for (let i = 0; i < N0; i++) {
+    let x, y;
+    if (P.layout === 'colony') {
+      const rc = Math.sqrt(N0) * R * 1.3, a = Math.random() * 2 * Math.PI, rr = rc * Math.sqrt(Math.random());
+      x = W / 2 + rr * Math.cos(a); y = H / 2 + rr * Math.sin(a);
+    } else if (P.layout === 'wound') {
+      const u = Math.random() * (sheetW - R);
+      x = i % 2 ? R + u : W - R - u; y = Math.random() * H;
+    } else {
+      x = R + Math.random() * (W - 2 * R); y = R + Math.random() * (H - 2 * R);
+    }
+    const s = sample();
+    addCell(clamp(x, R, W - R), clamp(y, R, H - R), s.p, s.j, NaN);
+  }
+  record();
+  drawCharts();
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+/* ---------------- one time step ---------------- */
+// Uniform grid whose bins are at least `range` wide (≥ 3 bins so periodic wrapping never double-counts)
+let gridHead = new Int32Array(1), gw = 0, gh = 0, bw = 1, bh = 1;
+const binX = x => Math.min(gw - 1, (x / bw) | 0), binY = y => Math.min(gh - 1, (y / bh) | 0);
+
+function buildGrid(range) {
+  gw = Math.max(3, Math.floor(W / range)); gh = Math.max(3, Math.floor(H / range));
+  bw = W / gw; bh = H / gh;
+  if (gridHead.length < gw * gh) gridHead = new Int32Array(gw * gh);
+  gridHead.fill(-1, 0, gw * gh);
+  for (let i = 0; i < n; i++) {
+    const c = binX(X[i]) + binY(Y[i]) * gw;
+    NEXT[i] = gridHead[c]; gridHead[c] = i;
+  }
+}
+
+// fraction of a disc of radius r centred at c that lies inside [0, L] (one axis; corners treated independently)
+function discInside(c, L, r) {
+  const seg = d => d >= r ? 0 : (r * r * Math.acos(d / r) - d * Math.sqrt(r * r - d * d)) / (Math.PI * r * r);
+  return 1 - seg(Math.max(0, c)) - seg(Math.max(0, L - c));
+}
+
+// walls: reflecting reverses the persistent (velocity) memory on that axis; a well edge clears it (cell stops)
+function hitWall(comps, base, axis, reflect) {
+  for (let k = 0; k < comps.length; k++) if (comps[k].type === 'v') OU[base + 2 * k + axis] *= reflect ? -1 : 0;
+}
+
+const CONF_EVERY = 4;   // local confluence only matters on the ~h arrest timescale, so refresh it every 4 steps
+let stepCount = 0;
+
+function step() {
+  const R = P.R, cf2 = (CI_RANGE / 2) ** 2;   // contact if centre distance < 1.1 × (sum of radii)
+  updateCumT();
+  const perX = P.boundary === 'periodic', perY = perX || P.boundary === 'channel', hw = W / 2, hh = H / 2;
+
+  // local confluence: cell-covered fraction of a disc of radius 3R (only the part of the disc inside the dish)
+  if (stepCount++ % CONF_EVERY === 0) {
+    const Rs = SENSE * R, Rs2 = Rs * Rs;
+    buildGrid(Rs);
+    for (let i = 0; i < n; i++) {
+      let r2 = RAD[i] * RAD[i];
+      const cx = binX(X[i]), cy = binY(Y[i]), xi = X[i], yi = Y[i];
+      for (let oy = -1; oy <= 1; oy++) {
+        let gy = cy + oy;
+        if (perY) gy = (gy + gh) % gh; else if (gy < 0 || gy >= gh) continue;
+        for (let ox = -1; ox <= 1; ox++) {
+          let gx = cx + ox;
+          if (perX) gx = (gx + gw) % gw; else if (gx < 0 || gx >= gw) continue;
+          for (let j = gridHead[gx + gy * gw]; j !== -1; j = NEXT[j]) {
+            if (j === i) continue;
+            let dx = xi - X[j], dy = yi - Y[j];
+            if (perX) { if (dx > hw) dx -= W; else if (dx < -hw) dx += W; }
+            if (perY) { if (dy > hh) dy -= H; else if (dy < -hh) dy += H; }
+            const dd = dx * dx + dy * dy;
+            if (dd < Rs2) r2 += RAD[j] * RAD[j];
+          }
+        }
+      }
+      CONF[i] = r2 / (Rs2 * (perX ? 1 : discInside(X[i], W, Rs)) * (perY ? 1 : discInside(Y[i], H, Rs)));
+    }
+  }
+
+  // contact forces, overlap, contact counts and nematic alignment with touching neighbours
+  for (let i = 0; i < n; i++) { C2[i] = Math.cos(2 * TH[i]); S2[i] = Math.sin(2 * TH[i]); }
+  buildGrid(CI_RANGE * R);
+  for (let i = 0; i < n; i++) {
+    let fx = 0, fy = 0, cnt = 0, ovs = 0, sc = 0, ss = 0;
+    const ri = RAD[i];
+    const cx = binX(X[i]), cy = binY(Y[i]), xi = X[i], yi = Y[i];
+    for (let oy = -1; oy <= 1; oy++) {
+      let gy = cy + oy;
+      if (perY) gy = (gy + gh) % gh; else if (gy < 0 || gy >= gh) continue;
+      for (let ox = -1; ox <= 1; ox++) {
+        let gx = cx + ox;
+        if (perX) gx = (gx + gw) % gw; else if (gx < 0 || gx >= gw) continue;
+        for (let j = gridHead[gx + gy * gw]; j !== -1; j = NEXT[j]) {
+          if (j === i) continue;
+          let dx = xi - X[j], dy = yi - Y[j];
+          if (perX) { if (dx > hw) dx -= W; else if (dx < -hw) dx += W; }
+          if (perY) { if (dy > hh) dy -= H; else if (dy < -hh) dy += H; }
+          const dd = dx * dx + dy * dy;
+          const rs = ri + RAD[j];
+          if (dd < cf2 * rs * rs) { cnt++; sc += C2[j]; ss += S2[j]; }
+          if (dd < rs * rs) {
+            if (dd < 1e-12) { fx += (Math.random() - 0.5) * R; fy += (Math.random() - 0.5) * R; continue; }
+            const d = Math.sqrt(dd), ov = rs - d;
+            ovs += ov;
+            fx += dx / d * ov; fy += dy / d * ov;
+          }
+        }
+      }
+    }
+    FX[i] = fx; FY[i] = fy; NB[i] = cnt > 255 ? 255 : cnt; OVL[i] = ovs;
+    ALN[i] = cnt ? (ss * C2[i] - sc * S2[i]) / cnt : 0;   // mean sin(2(θj − θi)) over touching neighbours
+  }
+
+  // movement + cell cycle
+  // fractional Brownian motion: per-axis MSD = 2D·t^(2H), from the fitted mix of white noise and OU components
+  const comps = FBM.map(q => {
+    const e = Math.exp(-DT / (q.tau || 1));
+    return { type: q.type, e, s: Math.sqrt(1 - e * e), b: q.type === 'w' ? Math.sqrt(2 * q.c * P.D * DT) : Math.sqrt(q.c * P.D) };
+  });
+  const nc = comps.length, reflect = P.boundary === 'reflect';
+  const pArrest = P.tArrest > 0 ? 1 - Math.exp(-DT / P.tArrest) : 1;
+  const nNow = n;
+  for (let i = 0; i < nNow; i++) {
+    let mx = 0, my = 0;
+    const base = i * FBM_MAX * 2;
+    for (let k = 0; k < nc; k++) {
+      const q = comps[k];
+      if (q.type === 'w') { mx += q.b * gauss(); my += q.b * gauss(); continue; }
+      const o = base + 2 * k, x0 = OU[o], y0 = OU[o + 1];
+      OU[o] = x0 * q.e + q.s * gauss(); OU[o + 1] = y0 * q.e + q.s * gauss();
+      if (q.type === 'v') { mx += q.b * 0.5 * (x0 + OU[o]) * DT; my += q.b * 0.5 * (y0 + OU[o + 1]) * DT; }
+      else { mx += q.b * (OU[o] - x0); my += q.b * (OU[o + 1] - y0); }
+    }
+    // cells crawl preferentially along their long axis: redistribute the step between the axis and its normal
+    // (total variance unchanged, so the D/H calibration of the MSD is kept)
+    const el = (AR[i] - 1) / (AR_SPARSE - 1), fa = Math.sqrt(2 * (0.5 + 0.4 * el)), fp = Math.sqrt(2 * (0.5 - 0.4 * el));
+    const ct = Math.cos(TH[i]), st = Math.sin(TH[i]);
+    const along = (mx * ct + my * st) * fa, perp = (-mx * st + my * ct) * fp;
+    mx = along * ct - perp * st; my = along * st + perp * ct;
+    VX[i] = 0.9 * VX[i] + 0.1 * mx; VY[i] = 0.9 * VY[i] + 0.1 * my;
+
+    // long axis: nematic alignment with touching neighbours, turning towards the direction of travel, and noise
+    const psi = Math.atan2(VY[i], VX[i]);
+    TH[i] += DT * (P.align * ALN[i] + 0.5 * Math.sin(2 * (psi - TH[i]))) + Math.sqrt(2 * ROT_NOISE * DT) * gauss();
+
+    // shape: elongated when sparse, rounder when locally confluent, round in late G2/M (mitotic rounding)
+    const crowd = Math.min(1, Math.max(0, (CONF[i] - 0.3) / 0.5));
+    const arT = PH[i] === NPH - 1 && ST[i] >= 0.6 * kOf(NPH - 1) ? AR_MITOSIS : AR_SPARSE - (AR_SPARSE - AR_CROWDED) * crowd;
+    AR[i] += (arT - AR[i]) * Math.min(1, DT / AR_TAU);
+
+    let x = X[i] + KREP * FX[i] + mx, y = Y[i] + KREP * FY[i] + my;
+
+    if (perX) x = (x % W + W) % W;
+    else if (x < R || x > W - R) {
+      if (reflect) x = x < R ? 2 * R - x : 2 * (W - R) - x;
+      hitWall(comps, base, 0, reflect); x = clamp(x, R, W - R);
+    }
+    if (perY) y = (y % H + H) % H;
+    else if (y < R || y > H - R) {
+      if (reflect) y = y < R ? 2 * R - y : 2 * (H - R) - y;
+      hitWall(comps, base, 1, reflect); y = clamp(y, R, H - R);
+    }
+    X[i] = x; Y[i] = y;
+
+    // growth towards the ideal size, stalled while compressed (and shrink at once if R was lowered)
+    const target = idealRadius(i);
+    if (RAD[i] > target) RAD[i] = target;
+    else if (OVL[i] < COMPRESSED * RAD[i]) RAD[i] += (target - RAD[i]) * Math.min(1, DT / GROW_TAU);
+
+    // Contact inhibition. A G1 cell is 'crowded' if local confluence (cell-covered fraction within 3 radii)
+    // exceeds the threshold, or if it has been unable to grow (size checkpoint). A crowded G1 cell that has not yet passed the restriction point enters G0
+    // at rate 1/tArrest (so brief collisions rarely arrest it). Exit back to G1 is symmetric: it needs
+    // sustained space, otherwise jostling in a packed sheet lets cells creep past the restriction point.
+    // crowded = locally confluent, or prevented from growing (G1 size checkpoint: no room → no commitment)
+    const crowded = CONF[i] >= P.conf / 100 || RAD[i] < 0.9 * idealRadius(i);
+    if (G0[i]) { if (!P.ci || (!crowded && Math.random() < pArrest)) G0[i] = 0; }   // exit also needs sustained space
+    else if (P.ci && crowded && PH[i] === 0 && ST[i] < P.rPoint / 100 * kOf(0) && Math.random() < pArrest) G0[i] = 1;
+    if (G0[i]) continue;
+
+    TAU[i] -= DT;
+    const rStage = Math.ceil(P.rPoint / 100 * kOf(0));   // first G1 stage past the restriction point
+    while (TAU[i] <= 0) {
+      // restriction point checkpoint: a crowded cell cannot commit; it arrests in G0 here instead
+      if (P.ci && crowded && PH[i] === 0 && ST[i] + 1 === rStage) { G0[i] = 1; TAU[i] = DT; break; }
+      ST[i]++;
+      if (ST[i] >= kOf(PH[i])) {
+        // near the memory cap, hold cells at the end of G1 (red) rather than let them commit to division
+        if (PH[i] === 0 && n + committed >= MAXC) { ST[i] = kOf(0) - 1; TAU[i] = DT; break; }
+        ST[i] = 0; PH[i]++;
+        if (PH[i] === 1) committed++;
+      }
+      if (PH[i] === NPH) { committed--; divide(i); break; }
+      TAU[i] += expRand(rateOf(PH[i]));
+    }
+  }
+
+  t += DT;
+  if (t >= nextRecord) record();
+}
+
+function divide(i) {
+  const carry = TAU[i];                 // ≤ 0: time elapsed since division within this step
+  const tDiv = t + DT + carry;
+  if (n >= MAXC) {                      // safety net only: the G1 hold above should prevent this
+    committed++; PH[i] = NPH - 1; ST[i] = kOf(NPH - 1) - 1; TAU[i] = 1; return;
+  }
+  if (!Number.isNaN(BIRTH[i])) {
+    cycleTimes.push(tDiv - BIRTH[i]);
+    if (cycleTimes.length > 4000) cycleTimes.splice(0, cycleTimes.length - 4000);
+  }
+  // two half-area daughters (radius R/√2) placed along the mother's long axis; they start round
+  const a = TH[i] + 0.2 * gauss(), off = 0.7 * RAD[i] / Math.SQRT2;
+  const ca = Math.cos(a) * off, sa = Math.sin(a) * off;
+  const x = X[i], y = Y[i];
+  X[i] = x + ca; Y[i] = y + sa; TH[i] = a;
+  PH[i] = 0; ST[i] = 0; BIRTH[i] = tDiv; TAU[i] = carry + expRand(rateOf(0));
+  const rd = RAD[i] / Math.SQRT2;       // area halves
+  RAD[i] = rd;
+  const j = addCell(x - ca, y - sa, 0, 0, tDiv, a + Math.PI);
+  AR[i] = AR_MITOSIS;
+  if (j >= 0) {
+    TAU[j] = carry + expRand(rateOf(0)); RAD[j] = rd; AR[j] = AR_MITOSIS;
+    // sisters inherit opposite motility memory, so they move apart along the division axis
+    for (let k = 0, bi = i * FBM_MAX * 2, bj = j * FBM_MAX * 2; k < FBM_MAX * 2; k++) OU[bj + k] = -OU[bi + k];
+  }
+}
+
+function record() {
+  const f = new Array(NPH).fill(0);
+  let g0 = 0;
+  for (let i = 0; i < n; i++) { f[PH[i]]++; g0 += G0[i]; }
+  series.push({ t, n, f: f.map(v => n ? v / n : 0), g0: n ? g0 / n : 0 });
+  if (series.length > 2000) series = series.filter((_, i) => i % 2 === 0 || i === series.length - 1);
+  nextRecord = t + RECORD_EVERY;
+}
+
+function scratch() {
+  const half = P.scratchW / 2;
+  for (let i = n - 1; i >= 0; i--) if (Math.abs(X[i] - W / 2) < half) removeCell(i);
+}
+
+/* ---------------- rendering ---------------- */
+const view = document.getElementById('view');
+const vctx = view.getContext('2d');
+const LEVELS = 10;
+const buckets = Array.from({ length: 3 * LEVELS }, () => []);
+const progress = i => (ST[i] + 1) / kOf(PH[i]);
+const intensities = (rep, i) => rep.fn(PH[i], progress(i), G0[i] === 1);
+
+function hasCilium(i) {
+  if (G0[i]) return true;
+  const p = PH[i], f = progress(i);
+  return (p === 0 && f > 0.3) || p === 1 || p === 2 || (p === 3 && f < 0.25);
+}
+
+function sizeView() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = view.clientWidth;
+  view.width = Math.round(w * dpr);
+  view.height = Math.round(w * H / W * dpr);
+}
+
+// Periodic boundary: also draw copies of cells near an edge on the opposite side
+function eachImage(i, s, m, fn) {
+  const x = X[i], y = Y[i];
+  fn(x * s, y * s);
+  const perX = P.boundary === 'periodic', perY = perX || P.boundary === 'channel';
+  if (!perX && !perY) return;
+  const ox = perX ? (x < m ? W : x > W - m ? -W : 0) : 0, oy = perY ? (y < m ? H : y > H - m ? -H : 0) : 0;
+  if (ox) fn((x + ox) * s, y * s);
+  if (oy) fn(x * s, (y + oy) * s);
+  if (ox && oy) fn((x + ox) * s, (y + oy) * s);
+}
+
+// Add a disc (and its periodic images near the edges) to the current path, without per-cell closures
+let rPerX = false, rPerY = false;
+function addDisc(c, i, s, m, r) {
+  const x = X[i], y = Y[i];
+  c.moveTo(x * s + r, y * s); c.arc(x * s, y * s, r, 0, 6.283185307179586);
+  const ox = rPerX ? (x < m ? W : x > W - m ? -W : 0) : 0, oy = rPerY ? (y < m ? H : y > H - m ? -H : 0) : 0;
+  if (ox) { c.moveTo((x + ox) * s + r, y * s); c.arc((x + ox) * s, y * s, r, 0, 6.283185307179586); }
+  if (oy) { c.moveTo(x * s + r, (y + oy) * s); c.arc(x * s, (y + oy) * s, r, 0, 6.283185307179586); }
+  if (ox && oy) { c.moveTo((x + ox) * s + r, (y + oy) * s); c.arc((x + ox) * s, (y + oy) * s, r, 0, 6.283185307179586); }
+}
+
+function render() {
+  rPerX = P.boundary === 'periodic'; rPerY = rPerX || P.boundary === 'channel';
+  const cw = view.width, ch = view.height, s = cw / W, dpr = window.devicePixelRatio || 1;
+  const c = vctx, R = P.R, rep = REPORTERS[P.reporter], m = 1.8 * R;
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = '#000';
+  c.fillRect(0, 0, cw, ch);
+
+  const nrOf = i => Math.max(1.2 * dpr, 0.55 * RAD[i] * s);
+  if (P.bodies) {
+    // grey cytoplasm (one path, so overlapping cells don't stack brighter)
+    c.fillStyle = 'rgba(165,165,165,0.32)';
+    c.beginPath();
+    for (let i = 0; i < n; i++) eachImage(i, s, m, (x, y) => {
+      const sq = Math.sqrt(AR[i]), rx = RAD[i] * sq * s, ry = RAD[i] / sq * s;   // same area as the mechanical disc
+      c.moveTo(x + rx * Math.cos(TH[i]), y + rx * Math.sin(TH[i]));
+      c.ellipse(x, y, rx, ry, TH[i], 0, 2 * Math.PI);
+    });
+    c.fill();
+    // nuclear shadow: the nucleus excludes cytoplasm, so Fucci colours stay pure and dim nuclei read as dark
+    c.fillStyle = '#000';
+    c.beginPath();
+    for (let i = 0; i < n; i++) addDisc(c, i, s, m, nrOf(i));
+    c.fill();
+  }
+
+  // nuclei: one additive layer per fluorescent channel, bucketed by intensity
+  for (const b of buckets) b.length = 0;
+  const nch = rep.ch.length;
+  for (let i = 0; i < n; i++) {
+    const v = intensities(rep, i);
+    for (let k = 0; k < nch; k++) {
+      if (!P['showC' + k] || v[k] < 0.04) continue;
+      buckets[k * LEVELS + Math.min(LEVELS - 1, Math.floor(v[k] * LEVELS))].push(i);
+    }
+  }
+  c.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < nch; k++) for (let l = 0; l < LEVELS; l++) {
+    const list = buckets[k * LEVELS + l];
+    if (!list.length) continue;
+    c.fillStyle = `rgba(${lutOf(rep, k).join(',')},${((l + 1) / LEVELS).toFixed(2)})`;
+    c.beginPath();
+    for (let q = 0; q < list.length; q++) addDisc(c, list[q], s, m, nrOf(list[q]));
+    c.fill();
+  }
+
+  // Arl13b-Cerulean primary cilia
+  if (rep.cilia && P.showC2) {
+    c.strokeStyle = css(lutOf(rep, 2));
+    c.lineWidth = Math.max(1.5 * dpr, 0.22 * R * s);
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (!hasCilium(i)) continue;
+      const r0 = 0.75 * RAD[i] * s, r1 = 1.45 * RAD[i] * s;
+      const a = TH[i] + Math.PI + 0.6;   // trailing edge, near the nucleus
+      eachImage(i, s, m, (x, y) => {
+        c.moveTo(x + r0 * Math.cos(a), y + r0 * Math.sin(a));
+        c.lineTo(x + r1 * Math.cos(a), y + r1 * Math.sin(a));
+      });
+    }
+    c.stroke();
+  }
+  c.globalCompositeOperation = 'source-over';
+
+  // scale bar + clock
+  const bar = 100 * s, pad = 12 * dpr;
+  c.fillStyle = '#f0f0f0';
+  c.fillRect(cw - pad - bar, ch - pad - 3 * dpr, bar, 3 * dpr);
+  c.font = `${12 * dpr}px Roboto, system-ui, sans-serif`;
+  c.textAlign = 'center';
+  c.fillText('100 µm', cw - pad - bar / 2, ch - pad - 8 * dpr);
+  c.textAlign = 'left';
+  const days = Math.floor(t / 24), hrs = t - days * 24;
+  c.fillText(`t = ${t.toFixed(1)} h  (${days} d ${hrs.toFixed(0)} h)   N = ${n}`, pad, pad + 10 * dpr);
+}
+
+/* ---------------- stats ---------------- */
+const statsEl = document.getElementById('stats');
+function visibleColours() {
+  // classify what an observer would score by eye with the current reporter
+  const rep = REPORTERS[P.reporter], out = { red: 0, yellow: 0, green: 0, white: 0, dark: 0 };
+  const isQucci = rep.ch[2] === RGB.white;
+  for (let i = 0; i < n; i++) {
+    const v = intensities(rep, i);
+    if (isQucci && v[2] > 0.5) out.white++;
+    else if (v[0] > 0.4 && v[1] > 0.4) out.yellow++;
+    else if (v[0] > 0.4) out.red++;
+    else if (v[1] > 0.4) out.green++;
+    else out.dark++;
+  }
+  return out;
+}
+
+function updateStats() {
+  const last = series.length ? series[series.length - 1] : { f: [0, 0, 0, 0], g0: 0 };
+  const m = cycleTimes.length ? cycleTimes.reduce((a, b) => a + b, 0) / cycleTimes.length : NaN;
+  const sd = cycleTimes.length > 1 ? Math.sqrt(cycleTimes.reduce((a, b) => a + (b - m) ** 2, 0) / (cycleTimes.length - 1)) : NaN;
+  const fmt = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : '–';
+  const pc = v => n ? (100 * v / n).toFixed(0) : '0';
+  const vis = visibleColours();
+  const sw = c => `<span class="dot" style="background:${c}"></span>`;
+  const visStr = [['#ff2d23', vis.red], ['#ffdc32', vis.yellow], ['#2dff46', vis.green]]
+    .concat(REPORTERS[P.reporter].ch[2] === RGB.white ? [['#ebebeb', vis.white]] : [])
+    .map(([c, v]) => `${sw(c)}${pc(v)}`).join(' ') + ` <small>% (dim ${pc(vis.dark)})</small>`;
+  const tiles = [
+    ['Cells', `${n}`],
+    ['Visible nuclei (scored by colour)', visStr],
+    ['G1 / G1-S / S / G2-M', `${last.f.map(v => (100 * v).toFixed(0)).join(' / ')} <small>%</small>`],
+    ['Arrested in G0', `${(100 * last.g0).toFixed(0)} <small>%</small>`],
+  ];
+  statsEl.innerHTML = tiles.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+
+/* ---------------- charts ---------------- */
+const charts = {};
+for (const id of ['cPop', 'cPhase', 'cHist']) charts[id] = { el: document.getElementById(id) };
+
+function sizeCharts() {
+  const dpr = window.devicePixelRatio || 1;
+  for (const k in charts) {
+    const ch = charts[k], w = ch.el.clientWidth, h = 150;
+    ch.el.width = Math.round(w * dpr); ch.el.height = Math.round(h * dpr);
+    ch.el.style.height = h + 'px';
+    ch.ctx = ch.el.getContext('2d');
+    ch.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ch.w = w; ch.h = h;
+  }
+}
+
+function niceTicks(lo, hi, count = 4) {
+  const span = hi - lo || 1;
+  const raw = span / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= count) || 10 * mag;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toPrecision(10));
+  return out;
+}
+const fmtTick = v => Math.abs(v) >= 1000 ? (v / 1000) + 'k' : String(+v.toPrecision(4));
+
+function axes(ch, x0, x1, y0, y1, { logy = false } = {}) {
+  const c = ch.ctx, L = 38, Rm = 8, T = 6, B = 22;
+  c.clearRect(0, 0, ch.w, ch.h);
+  const pw = ch.w - L - Rm, ph = ch.h - T - B;
+  const ly0 = logy ? Math.log10(Math.max(y0, 1)) : y0, ly1 = logy ? Math.log10(y1) : y1;
+  const sx = v => L + (v - x0) / (x1 - x0 || 1) * pw;
+  const sy = v => T + ph - ((logy ? Math.log10(Math.max(v, 1e-9)) : v) - ly0) / (ly1 - ly0 || 1) * ph;
+  c.font = '11px Roboto, system-ui, sans-serif';
+  c.lineWidth = 1;
+  let yt;
+  if (logy) { yt = []; for (let e = Math.floor(ly0); e <= Math.ceil(ly1); e++) if (e >= ly0 - 1e-9 && e <= ly1 + 1e-9) yt.push(10 ** e); }
+  else yt = niceTicks(y0, y1, 4);
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (const v of yt) {
+    const y = Math.round(sy(v)) + 0.5;
+    c.strokeStyle = '#262626'; c.beginPath(); c.moveTo(L, y); c.lineTo(L + pw, y); c.stroke();
+    c.fillStyle = '#9a9a9a'; c.fillText(fmtTick(v), L - 5, y);
+  }
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  for (const v of niceTicks(x0, x1, 5)) c.fillText(fmtTick(v), sx(v), T + ph + 4);
+  c.strokeStyle = '#3a3a3a';
+  c.beginPath(); c.moveTo(L + 0.5, T); c.lineTo(L + 0.5, T + ph + 0.5); c.lineTo(L + pw, T + ph + 0.5); c.stroke();
+  return { c, sx, sy, L, T, pw, ph };
+}
+
+function line(a, xs, ys) {
+  a.c.beginPath();
+  xs.forEach((x, i) => i ? a.c.lineTo(a.sx(x), a.sy(ys[i])) : a.c.moveTo(a.sx(x), a.sy(ys[i])));
+  a.c.stroke();
+}
+
+function drawCharts() {
+  if (!charts.cPop.ctx) return;
+  const ts = series.map(s => s.t);
+  const tEnd = Math.max(1, ts.length ? ts[ts.length - 1] : 1);
+  // Population
+  {
+    const nMax = Math.max(10, ...series.map(s => s.n)) * 1.05;
+    const a = axes(charts.cPop, 0, tEnd, P.logy ? 1 : 0, nMax, { logy: P.logy });
+    if (series.length) {
+      const n0 = series[0].n, tt = Array.from({ length: 61 }, (_, k) => tEnd * k / 60);
+      a.c.save(); a.c.beginPath(); a.c.rect(a.L, a.T, a.pw, a.ph); a.c.clip();
+      a.c.setLineDash([4, 4]); a.c.strokeStyle = '#9a9a9a';
+      line(a, tt, tt.map(x => n0 * Math.exp(TH_.lambda * x)));
+      a.c.restore();
+    }
+    a.c.strokeStyle = '#4f9cf0'; a.c.lineWidth = 2;
+    line(a, ts, series.map(s => s.n));
+  }
+  // Phase fractions
+  {
+    const a = axes(charts.cPhase, 0, tEnd, 0, 1);
+    for (let p = 0; p < NPH; p++) {
+      a.c.strokeStyle = PHASE_CSS[p];
+      a.c.setLineDash([4, 4]); a.c.lineWidth = 1;
+      line(a, [0, tEnd], [TH_.frac[p], TH_.frac[p]]);
+      a.c.setLineDash([]); a.c.lineWidth = 2;
+      line(a, ts, series.map(s => s.f[p]));
+    }
+  }
+  // Cycle-time histogram
+  {
+    const xmax = TH_.tmax, bins = 36, bw = xmax / bins;
+    const counts = new Array(bins).fill(0);
+    for (const v of cycleTimes) { const b = Math.floor(v / bw); if (b >= 0 && b < bins) counts[b]++; }
+    const dens = counts.map(c => cycleTimes.length ? c / (cycleTimes.length * bw) : 0);
+    let pmax = 0; for (const v of TH_.pdf) if (v > pmax) pmax = v;
+    const ymax = Math.max(pmax, ...dens) * 1.1 || 0.1;
+    const a = axes(charts.cHist, 0, xmax, 0, ymax);
+    a.c.fillStyle = 'rgba(79,156,240,0.5)';
+    dens.forEach((d, b) => {
+      if (!d) return;
+      const x0 = a.sx(b * bw), x1 = a.sx((b + 1) * bw);
+      a.c.fillRect(x0 + 0.5, a.sy(d), Math.max(1, x1 - x0 - 1), a.sy(0) - a.sy(d));
+    });
+    a.c.strokeStyle = '#f0f0f0'; a.c.lineWidth = 1.5;
+    line(a, TH_.pdfT, Array.from(TH_.pdf));
+    if (!cycleTimes.length) {
+      a.c.fillStyle = '#9a9a9a'; a.c.textAlign = 'center'; a.c.textBaseline = 'middle';
+      a.c.fillText('waiting for first complete cycles…', a.L + a.pw / 2, a.T + a.ph / 2);
+    }
+  }
+}
+
+/* ---------------- main loop & UI ---------------- */
+let running = true, frame = 0;
+const playBtn = document.getElementById('play');
+
+let lastTs = null, stepDebt = 0;
+function loop(ts) {
+  // advance simulated time at SPEEDS[P.speedIdx] h per real second, independent of refresh rate
+  const dtReal = lastTs === null ? 0 : Math.min(0.1, (ts - lastTs) / 1000);   // cap catch-up after tab switches
+  lastTs = ts;
+  if (running) {
+    stepDebt += SPEEDS[P.speedIdx] * dtReal / DT;
+    const nSteps = Math.floor(stepDebt);
+    stepDebt -= nSteps;
+    for (let k = 0; k < nSteps; k++) step();
+  }
+  render();
+  if (frame % 10 === 0) { updateStats(); drawCharts(); }
+  frame++;
+  requestAnimationFrame(loop);
+}
+
+function togglePlay() {
+  running = !running;
+  playBtn.innerHTML = running ? '&#10074;&#10074; Pause' : '&#9654; Play';
+}
+playBtn.addEventListener('click', togglePlay);
+document.addEventListener('keydown', e => {
+  if (e.key !== ' ' || (e.target.closest && e.target.closest('input, select, textarea, button'))) return;
+  e.preventDefault(); togglePlay();
+});
+document.getElementById('reset').addEventListener('click', () => { reset(); updateStats(); });
+view.addEventListener('click', e => {
+  const rect = view.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / rect.width * W, y = (e.clientY - rect.top) / rect.height * H;
+  addCell(clamp(x, P.R, W - P.R), clamp(y, P.R, H - P.R), 0, 0, t);
+});
+window.addEventListener('resize', () => { sizeView(); sizeCharts(); drawCharts(); });
+
+buildControls();
+// Any control can be set from the URL, e.g. ?reporter=qucci&layout=wound, so other pages can link to a set-up
+for (const [k, v] of new URLSearchParams(location.search)) {
+  const e = inputs[k];
+  if (!e || !(k in P)) continue;
+  if (e.inp.type === 'checkbox') { P[k] = v !== '0' && v !== 'false'; e.inp.checked = P[k]; }
+  else if (e.inp.tagName === 'SELECT') { if ([...e.inp.options].some(o => o.value === v)) { P[k] = v; e.inp.value = v; } }
+  else if (Number.isFinite(+v)) { P[k] = +v; e.inp.value = v; e.inp.dispatchEvent(new Event('input')); }
+}
+document.getElementById('phaseLegend').innerHTML = PHASE_NAMES
+  .map((nm, p) => `<span style="color:${PHASE_CSS[p]}">${nm}</span>`).join(' · ') + ' · dashed: theory';
+updateReporterUI();
+FBM = fitFBM(P.hurst);
+sizeView();
+sizeCharts();
+computeTheory();
+reset();
+updateStats();
+requestAnimationFrame(loop);
