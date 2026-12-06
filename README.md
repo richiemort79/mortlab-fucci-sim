@@ -12,9 +12,9 @@ Pick a reporter from the dropdown, or link straight to one with `?reporter=`:
 | key | reporter | colours |
 |---|---|---|
 | `sa` | Fucci(SA) / Fucci2a | G1 red (dim in early G1), G1/S yellow, S/G2/M green |
-| `h2bsa` | H2B-Fucci(SA) | as Fucci(SA), plus H2B-Cerulean in all nuclei |
+| `h2bsa` | H2B-Fucci(SA) | as Fucci(SA), plus H2B-Cerulean in all nuclei (tracks DNA content, bright in M as chromatin condenses) |
 | `ca` | Fucci(CA) | G1 red, S green, G2/M yellow |
-| `h1ca` | H1.0-Fucci(CA) | as Fucci(CA), plus H1.0-Cerulean in all nuclei |
+| `h1ca` | H1.0-Fucci(CA) | as Fucci(CA), plus H1.0-Cerulean in all nuclei (tracks DNA content, bright in M as chromatin condenses) |
 | `qucci` | Qucci | as Fucci(CA), plus a pink tint in mid-G1 (small p27 peak) and G0 white (p27K⁻-Cerulean); needs contact inhibition on |
 | `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium, assembled in G1 and persisting through S/G2 until it is resorbed just before M (Ford et al. 2018) |
 

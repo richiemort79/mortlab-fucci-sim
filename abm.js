@@ -48,6 +48,13 @@ function fucciCA(p, f, g0) {
   }
 }
 
+// Histone-Cerulean (H2B / H1.0) tracks chromatin: roughly proportional to DNA content (rising through S),
+// and much brighter in mitosis as the chromatin condenses
+function histone(p, f, mitosis) {
+  if (mitosis) return 1;
+  return p < 2 ? 0.45 : p === 2 ? 0.45 + 0.15 * f : 0.6;
+}
+
 const REPORTERS = {
   sa: {
     name: 'Fucci(SA) / Fucci2a', desc: 'mCherry-hCdt1(30/120) + mVenus-hGem(1/110)',
@@ -57,8 +64,8 @@ const REPORTERS = {
   h2bsa: {
     name: 'H2B-Fucci(SA)', desc: 'Fucci(SA) + H2B-Cerulean nuclear marker for tracking',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1', 'mVenus-hGem', 'H2B-Cerulean'],
-    fn: (p, f, g0) => [...fucciSA(p, f, g0), 0.55],
-    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'H2B-Cerulean (all nuclei)']],
+    fn: (p, f, g0, m) => [...fucciSA(p, f, g0), histone(p, f, m)],
+    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'H2B-Cerulean (all nuclei, bright in M)']],
   },
   ca: {
     name: 'Fucci(CA)', desc: 'mCherry-hCdt1(1/100)Cy(−) + mVenus-hGem(1/110)',
@@ -68,8 +75,8 @@ const REPORTERS = {
   h1ca: {
     name: 'H1.0-Fucci(CA)', desc: 'Fucci(CA) + H1.0-Cerulean nuclear marker for tracking',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1(CA)', 'mVenus-hGem', 'H1.0-Cerulean'],
-    fn: (p, f, g0) => [...fucciCA(p, f, g0), 0.55],
-    legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.cer, 'H1.0-Cerulean (all nuclei)']],
+    fn: (p, f, g0, m) => [...fucciCA(p, f, g0), histone(p, f, m)],
+    legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.cer, 'H1.0-Cerulean (all nuclei, bright in M)']],
   },
   qucci: {
     name: 'Qucci', desc: 'Fucci(CA) + p27K⁻-Cerulean marking quiescent (G0) cells',
@@ -689,7 +696,7 @@ const vctx = view.getContext('2d');
 const LEVELS = 10;
 const buckets = Array.from({ length: 3 * LEVELS }, () => []);
 const progress = i => (ST[i] + 1) / kOf(PH[i]);
-const intensities = (rep, i) => rep.fn(PH[i], progress(i), G0[i] === 1);
+const intensities = (rep, i) => rep.fn(PH[i], progress(i), G0[i] === 1, inMitosis(i));
 
 // Mitosis (M) is taken as the last quarter of the G2/M phase
 const M_FRAC = 0.75;
