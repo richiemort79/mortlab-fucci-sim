@@ -976,7 +976,7 @@ function niceTicks(lo, hi, count = 4) {
 const fmtTick = v => Math.abs(v) >= 1000 ? (v / 1000) + 'k' : String(+v.toPrecision(4));
 
 function axes(ch, x0, x1, y0, y1, { logy = false, compact = false } = {}) {
-  const c = ch.ctx, L = compact ? 4 : 38, Rm = compact ? 4 : 8, T = compact ? 2 : 6, B = compact ? 14 : 22;
+  const c = ch.ctx, L = compact ? 4 : 38, Rm = compact ? 4 : 8, T = compact ? 2 : 6, B = compact ? 3 : 22;
   c.clearRect(0, 0, ch.w, ch.h);
   const pw = ch.w - L - Rm, ph = ch.h - T - B;
   const ly0 = logy ? Math.log10(Math.max(y0, 1)) : y0, ly1 = logy ? Math.log10(y1) : y1;
@@ -996,7 +996,7 @@ function axes(ch, x0, x1, y0, y1, { logy = false, compact = false } = {}) {
   c.textAlign = 'center'; c.textBaseline = 'top';
   c.fillStyle = '#9a9a9a';
   const xt = niceTicks(x0, x1, compact ? 3 : 5);
-  for (const v of xt) c.fillText(fmtTick(v) + (compact && v === xt[xt.length - 1] ? ' h' : ''), sx(v), T + ph + (compact ? 2 : 4));
+  if (!compact) for (const v of xt) c.fillText(fmtTick(v), sx(v), T + ph + 4);
   c.strokeStyle = '#3a3a3a';
   c.beginPath(); c.moveTo(L + 0.5, T); c.lineTo(L + 0.5, T + ph + 0.5); c.lineTo(L + pw, T + ph + 0.5); c.stroke();
   return { c, sx, sy, L, T, pw, ph };
