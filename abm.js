@@ -1066,7 +1066,7 @@ function drawTrace() {
   };
   for (let k = 0; k < rep.ch.length; k++) {
     if (rep.cilia && k === 2) continue;   // Arl13b channel carries only the cilium, drawn below
-    curve(st.map(q => rep.fn(q.p, q.f, false, q.m, q.sc)[k] || 0), css(rep.ch[k]), 2.2);
+    curve(st.map(q => rep.fn(q.p, q.f, false, q.m, q.sc)[k] || 0), css(rep.ch[k] === RGB.white ? RGB.cer : rep.ch[k]), 2.2);   // Qucci p27K⁻ is Cerulean: draw it blue, not its white pseudo-colour
   }
   if (rep.cilia) curve(st.map(q => (q.p === 0 ? q.f > 0.3 : !q.m) ? 0.92 : 0), css(RGB.cer), 1.8, [4, 3]);   // cilium present / absent
   c.setLineDash([]); c.lineWidth = 1;
