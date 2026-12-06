@@ -45,7 +45,27 @@
           <button type="button" id="reset" title="Restart from the initial conditions below">&#8634; Reset</button>
         </div>
         <div id="sliders"></div>
-        <details>
+      </aside>
+
+      <section class="viewcol">
+        <div id="viewwrap"><canvas id="view" aria-label="Simulated Fucci time-lapse"></canvas></div>
+        <div class="panel channelbar" id="channelbar" aria-label="Image channels"></div>
+        <div class="panel legendbar"><span id="repName"></span><span id="legend"></span></div>
+      </section>
+
+      <section class="sidecol">
+        <div class="panel" id="stats"></div>
+        <div class="charts">
+          <div class="panel chart"><h3>Population <span class="legend">dashed: uninhibited growth</span></h3><canvas id="cPop"></canvas></div>
+          <div class="panel chart"><h3>Phase fractions <span class="legend" id="phaseLegend"></span></h3><canvas id="cPhase"></canvas></div>
+          <div class="panel chart"><h3>Cycle time (h) <span class="legend">line: theory</span></h3><canvas id="cHist"></canvas></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="below">
+      <div id="sliders-below"></div>
+      <details>
           <summary>About the model</summary>
           <p>The cycle has four phases: G1, the G1/S transition, S and G2/M. Following the multi-stage model, phase <i>p</i> with mean duration <i>T<sub>p</sub></i>
           is split into <i>K<sub>p</sub></i> sequential exponential steps, each with rate <i>K<sub>p</sub>/T<sub>p</sub></i>. Here <i>K<sub>p</sub></i> = <i>T<sub>p</sub></i> in hours, rounded (e.g. 10 h &rarr; <i>K</i> = 10). Each phase duration is therefore Erlang-distributed with mean
@@ -65,22 +85,6 @@
           Ford MJ, Yeyati PL, Mali GR, <i>et al.</i>, Mill P, Mort RL (2018). A cell/cilia cycle biosensor for single-cell kinetics reveals persistence of cilia after G1/S transition is a general property in cells and mice.
           <i>Dev Cell</i> 47:509&ndash;523. <a href="https://doi.org/10.1016/j.devcel.2018.10.027" target="_blank" rel="noopener">doi:10.1016/j.devcel.2018.10.027</a></p>
         </details>
-      </aside>
-
-      <section class="viewcol">
-        <div id="viewwrap"><canvas id="view" aria-label="Simulated Fucci time-lapse"></canvas></div>
-        <div class="panel channelbar" id="channelbar" aria-label="Image channels"></div>
-        <div class="panel legendbar"><span id="repName"></span><span id="legend"></span></div>
-      </section>
-
-      <section class="sidecol">
-        <div class="panel" id="stats"></div>
-        <div class="charts">
-          <div class="panel chart"><h3>Population <span class="legend">dashed: uninhibited growth</span></h3><canvas id="cPop"></canvas></div>
-          <div class="panel chart"><h3>Phase fractions <span class="legend" id="phaseLegend"></span></h3><canvas id="cPhase"></canvas></div>
-          <div class="panel chart"><h3>Cycle time (h) <span class="legend">line: theory</span></h3><canvas id="cHist"></canvas></div>
-        </div>
-      </section>
     </div>
   </div>
 </main>

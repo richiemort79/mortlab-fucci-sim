@@ -90,6 +90,11 @@ const REPORTERS = {
 // Playback speeds in simulated hours per real second (slider steps)
 const SPEEDS = [0.25, 0.5, 1, 2, 3, 5, 10, 20, 40, 80, 180];
 const CONTROLS = [
+  { group: 'Display', items: [
+    { id: 'speedIdx', label: 'Playback speed', min: 0, max: SPEEDS.length - 1, step: 1, val: SPEEDS.indexOf(2),
+      fmt: v => `${SPEEDS[v]} h/s` },
+    { id: 'logy', label: 'Log-scale population', type: 'check', val: false },
+  ]},
   { group: 'Reporter', items: [
     { id: 'reporter', label: 'Fucci reporter', type: 'select', val: 'sa',
       options: Object.entries(REPORTERS).map(([k, r]) => [k, r.name]) },
@@ -106,7 +111,7 @@ const CONTROLS = [
     { id: 'hurst', label: 'Hurst exponent', min: 0.1, max: 0.95, step: 0.05, val: 0.75, fbm: true,
       fmt: v => `${v.toFixed(2)} (${v > 0.5 ? 'persistent' : v < 0.5 ? 'anti-persistent' : 'Brownian'})` },
   ]},
-  { group: 'Mechanics & crowding', items: [
+  { group: 'Mechanics & crowding', below: true, items: [
     { id: 'boundary', label: 'Boundary', type: 'select', val: 'periodic',
       options: [['periodic', 'Periodic (wraps around)'], ['wall', 'Well edge (stop)'], ['reflect', 'Reflecting (bounce)'],
         ['channel', 'Wound assay (wraps top/bottom)']] },
@@ -116,18 +121,13 @@ const CONTROLS = [
     { id: 'tArrest', label: 'Time to arrest when crowded', min: 0, max: 12, step: 0.25, val: 2, unit: 'h' },
     { id: 'rPoint', label: 'Restriction point', min: 0, max: 100, step: 5, val: 70, fmt: v => `${v}% through G1` },
   ]},
-  { group: 'Initial conditions (on Reset)', items: [
+  { group: 'Initial conditions (on Reset)', below: true, items: [
     { id: 'N0', label: 'Initial cells', min: 1, max: 2000, step: 1, val: 150 },
     { id: 'layout', label: 'Seeding', type: 'select', val: 'colony',
       options: [['uniform', 'Uniform'], ['colony', 'Central colony'], ['confluent', 'Near-confluent'], ['wound', 'Wound healing (two edges)']] },
     { id: 'scratchW', label: 'Scratch / wound gap width', min: 50, max: 1200, step: 10, val: 500, unit: 'µm' },
     { id: 'sync', label: 'Cycle state', type: 'select', val: 'async',
       options: [['async', 'Asynchronous'], ['sync', 'Synchronised (start of G1)']] },
-  ]},
-  { group: 'Display', items: [
-    { id: 'speedIdx', label: 'Playback speed', min: 0, max: SPEEDS.length - 1, step: 1, val: SPEEDS.indexOf(2),
-      fmt: v => `${SPEEDS[v]} h/s` },
-    { id: 'logy', label: 'Log-scale population', type: 'check', val: false },
   ]},
 ];
 // Display state for the channel bar under the image (like a multichannel confocal TIFF)
@@ -193,7 +193,7 @@ function buildControls() {
         const d = document.createElement('div'); d.className = 'repdesc'; d.id = 'repDesc'; fs.appendChild(d);
       }
     }
-    root.appendChild(fs);
+    (g.below ? document.getElementById('sliders-below') : root).appendChild(fs);
   }
 }
 
