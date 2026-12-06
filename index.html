@@ -46,7 +46,6 @@
         </div>
         <div id="sliders"></div>
         <div class="refchart">
-          <h3>One cell cycle</h3>
           <canvas id="cTrace" aria-label="Reporter intensities through one average cell cycle"></canvas>
         </div>
       </aside>
@@ -151,6 +150,11 @@
           <section>
             <h4>7. Fucci reporters and imaging</h4>
             <p>Each reporter maps a cell's state (phase, progress <i>f</i> through it, G0, mitosis) to fluorophore intensities in [0, 1].
+            The Cdt1 and Geminin probes follow simple synthesis&ndash;degradation kinetics, with a degradation rate set by the E3 ligase active in each segment of the cycle
+            (switching over about 0.5 h). The periodic solution over one average cycle, normalised to a peak of 1, is shown in the reference trace beside the controls:</p>
+            <div class="eq">d<i>I</i>/d<i>t</i> = 1 &minus; <i>k</i><sub>deg</sub>(<i>t</i>) <i>I</i></div>
+            <p>SA-Cdt1 is stable in G1 and degraded by SCF<sup>Skp2</sup> from G1/S. CA-Cdt1 is degraded by CUL4<sup>Ddb1</sup> in G1/S&ndash;S only.
+            Geminin is degraded by APC<sup>Cdh1</sup> in G1 and APC<sup>Cdc20</sup> in late M.
             These are drawn as additive channels, so red + green appears yellow. The channel bar toggles each channel (keys 1&ndash;3) and the cytoplasm (B),
             switches between Colour and Grey display, and <b>Split</b> (S) shows a montage of each channel next to the merge.</p>
             <ul>
