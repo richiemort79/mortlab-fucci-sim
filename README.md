@@ -39,6 +39,10 @@ Yates CA, Ford MJ, Mort RL (2017). A multi-stage representation of cell prolifer
 
 Ford MJ, Yeyati PL, Mali GR, et al., Mill P, Mort RL (2018). A cell/cilia cycle biosensor for single-cell kinetics reveals persistence of cilia after G1/S transition is a general property in cells and mice. *Dev Cell* 47:509–523. [doi:10.1016/j.devcel.2018.10.027](https://doi.org/10.1016/j.devcel.2018.10.027)
 
+Sakaue-Sawano A, Yo M, Komatsu N, et al., Miyawaki A (2017). Genetically encoded tools for optical dissection of the mammalian cell cycle. *Mol Cell* 68:626–640. [doi:10.1016/j.molcel.2017.10.001](https://doi.org/10.1016/j.molcel.2017.10.001)
+
+Sudderick ZR, Briggs T, et al., Mort RL, Glover JD (2026). FuChi is a cell cycle biosensor for tracking cell cycle dynamics during avian development. *PLoS Biol* 24:e3004036. [doi:10.1371/journal.pbio.3004036](https://doi.org/10.1371/journal.pbio.3004036)
+
 ## Deploy to GitHub Pages
 ```bash
 git init && git add . && git commit -m "Fucci simulator"

@@ -27,24 +27,40 @@ const RGB = {
 };
 const css = c => `rgb(${c.join(',')})`;
 
-// Fucci(SA)/Fucci2a: hCdt1(30/120), degraded by SCF-Skp2 at G1/S; hGem(1/110), degraded by APC/C before cytokinesis
-function fucciSA(p, f, g0) {
+// Reporter kinetics follow Sakaue-Sawano et al. 2017 (Mol Cell) and Sudderick et al. 2026 (PLoS Biol, FuChi).
+// p: phase (0 G1, 1 G1/S, 2 S, 3 G2/M); f: progress through the phase; g0: arrested; m: in mitosis
+// (the last quarter of G2/M). Returns intensities in [0, 1] for [Cdt1 probe, Geminin probe].
+const smoothstep = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const g2m = f => ({ g2: Math.min(1, f / M_FRAC), fm: Math.max(0, (f - M_FRAC) / (1 - M_FRAC)) });
+
+// Fucci(SA)/Fucci2a: hCdt1(30/120) accumulates through G1 from near zero (early G1 is dark), is degraded by
+// SCF-Skp2 from G1/S with an extended tail into S; hGem(1/110) accumulates from G1/S through S, G2 and M and
+// is rapidly degraded by APC/C before cytokinesis.
+function fucciSA(p, f, g0, m) {
   if (g0) return [1, 0];
   switch (p) {
-    case 0: return [0.12 + 0.88 * f, 0];             // Cdt1 accumulates; early G1 dim
-    case 1: return [1 - 0.4 * f, 0.35 + 0.55 * f];   // overlap: yellow
-    case 2: return [0.6 * (1 - f) ** 2, 0.9 + 0.1 * f];
-    default: return [0, 1];
+    case 0: return [0.05 + 0.95 * Math.pow(f, 1.2), 0];
+    case 1: return [1 - 0.25 * f, 0.1 + 0.5 * f];                    // overlap: yellow
+    case 2: return [0.75 * Math.pow(1 - f, 1.5), 0.6 + 0.3 * f];      // Cdt1 decays slowly into S
+    default: {
+      const { g2, fm } = g2m(f);
+      return m ? [0, 1 - 0.95 * smoothstep(0.5, 1, fm)] : [0, 0.9 + 0.1 * g2];
+    }
   }
 }
-// Fucci(CA): PIP-box Cdt1(1/100)Cy(-), degraded by CUL4-DDB1 in S and re-accumulates in G2
-function fucciCA(p, f, g0) {
+// Fucci(CA): hCdt1(1/100)PIP(+)Cy(-) accumulates from the S/G2 transition through G2, M and G1 (so newborn
+// G1 cells are already red), and is rapidly degraded by CUL4-Ddb1 at the G1/S transition; hGem as above.
+function fucciCA(p, f, g0, m) {
   if (g0) return [1, 0];
   switch (p) {
-    case 0: return [0.12 + 0.88 * f, 0];
-    case 1: return [1 - 0.9 * f, 0.45 * f];          // red destroyed at S onset
-    case 2: return [0, 0.5 + 0.5 * f];               // S: green only
-    default: return [0.25 + 0.75 * Math.min(1, 2 * f), 1];  // G2/M: yellow
+    case 0: return [0.5 + 0.5 * f, 0];                               // inherited, still accumulating
+    case 1: return [Math.pow(1 - f, 3), 0.1 + 0.4 * f];               // rapid Cdt1 loss at G1/S
+    case 2: return [0, 0.5 + 0.4 * f];                               // S: green only
+    default: {
+      const { g2, fm } = g2m(f);
+      return m ? [0.7 + 0.1 * fm, 1 - 0.95 * smoothstep(0.5, 1, fm)]  // Geminin breaks down before cytokinesis
+               : [0.7 * g2, 0.9 + 0.1 * g2];                         // G2: red re-accumulates → yellow
+    }
   }
 }
 
@@ -64,31 +80,31 @@ const REPORTERS = {
   h2bsa: {
     name: 'H2B-Fucci(SA)', desc: 'Fucci(SA) + H2B-Cerulean nuclear marker for tracking',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1', 'hGem', 'H2B'],
-    fn: (p, f, g0, m) => [...fucciSA(p, f, g0), histone(p, f, m)],
+    fn: (p, f, g0, m) => [...fucciSA(p, f, g0, m), histone(p, f, m)],
     legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'H2B-Cerulean (all nuclei, bright in M)']],
   },
   ca: {
     name: 'Fucci(CA)', desc: 'mCherry-hCdt1(1/100)Cy(−) + mVenus-hGem(1/110)',
     ch: [RGB.red, RGB.green], chNames: ['hCdt1(CA)', 'hGem'], fn: fucciCA,
-    legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.red, 'G0']],
+    legend: [[RGB.red, 'G1 (red from birth)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.red, 'G0']],
   },
   h1ca: {
     name: 'H1.0-Fucci(CA)', desc: 'Fucci(CA) + H1.0-Cerulean nuclear marker for tracking',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1(CA)', 'hGem', 'H1.0'],
-    fn: (p, f, g0, m) => [...fucciCA(p, f, g0), histone(p, f, m)],
+    fn: (p, f, g0, m) => [...fucciCA(p, f, g0, m), histone(p, f, m)],
     legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.cer, 'H1.0-Cerulean (all nuclei, bright in M)']],
   },
   qucci: {
     name: 'Qucci', desc: 'Fucci(CA) + p27K⁻-Cerulean marking quiescent (G0) cells',
     ch: [RGB.red, RGB.green, RGB.white], chNames: ['hCdt1(CA)', 'hGem', 'p27K⁻'],
     // p27K⁻ is high in G0 and shows a small transient peak in mid-G1 of cycling cells (red + white = pink)
-    fn: (p, f, g0) => g0 ? [0.25, 0, 1] : [...fucciCA(p, f, false), p === 0 ? 0.4 * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
+    fn: (p, f, g0, m) => g0 ? [0.25, 0, 1] : [...fucciCA(p, f, false, m), p === 0 ? 0.4 * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
     legend: [[RGB.red, 'G1'], [[255, 150, 160], 'mid-G1 (p27 peak)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.white, 'G0 (needs contact inhibition)']],
   },
   arl: {
     name: 'Arl13b-Fucci2a', desc: 'Fucci2a + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1', 'hGem', 'Arl13b'],
-    fn: (p, f, g0) => [...fucciSA(p, f, g0), 0], cilia: true,   // channel 3 carries only the cilia
+    fn: (p, f, g0, m) => [...fucciSA(p, f, g0, m), 0], cilia: true,   // channel 3 carries only the cilia
     legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: G0/G1 → resorbed just before M']],
   },
 };
@@ -702,7 +718,7 @@ const view = document.getElementById('view');
 const vctx = view.getContext('2d');
 const LEVELS = 10;
 const buckets = Array.from({ length: 3 * LEVELS }, () => []);
-const progress = i => (ST[i] + 1) / kOf(PH[i]);
+const progress = i => (ST[i] + 0.5) / kOf(PH[i]);   // stage midpoint
 const intensities = (rep, i) => rep.fn(PH[i], progress(i), G0[i] === 1, inMitosis(i));
 
 // Mitosis (M) is taken as the last quarter of the G2/M phase
@@ -999,24 +1015,6 @@ function drawTrace() {
   const rep = REPORTERS[P.reporter], T = [0, 1, 2, 3].map(p => P['T' + p]), tot = T.reduce((a, b) => a + b, 0);
   const a = axes(tc, 0, tot, 0, 1.15, { compact: true });
   const c = a.c;
-  // phase bands (G2/M split into G2 and M, the last quarter)
-  const bands = [];
-  let t0 = 0;
-  for (let p = 0; p < NPH; p++) {
-    if (p === NPH - 1) {
-      bands.push([t0, t0 + M_FRAC * T[p], PHASE_CSS[p], 'G2']);
-      bands.push([t0 + M_FRAC * T[p], t0 + T[p], '#e6e6e6', 'M']);
-    } else bands.push([t0, t0 + T[p], PHASE_CSS[p], PHASE_NAMES[p]]);
-    t0 += T[p];
-  }
-  c.font = '9px Roboto, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
-  for (const [x0, x1, col, lab] of bands) {
-    c.globalAlpha = 0.12; c.fillStyle = col;
-    c.fillRect(a.sx(x0), a.T, a.sx(x1) - a.sx(x0), a.ph);
-    c.globalAlpha = 0.75; c.fillStyle = col;
-    if (a.sx(x1) - a.sx(x0) > 14) c.fillText(lab, (a.sx(x0) + a.sx(x1)) / 2, a.T + 1);
-  }
-  c.globalAlpha = 1;
   // state at time τ through the cycle
   const state = tau => {
     let p = 0, s0 = 0;
