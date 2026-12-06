@@ -128,7 +128,8 @@ details p.ref { font-size: 0.78rem; border-top: 1px solid #2a2a2a; padding-top: 
 #viewwrap { border-radius: 6px; overflow: hidden; border: 1px solid #2a2a2a; background: #000; }
 #view { display: block; width: 100%; max-width: min(100%, calc(var(--appH) - 86px)); margin: 0 auto; cursor: crosshair; }
 
-.channelbar { margin-top: 6px; padding: 5px 8px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 0.78rem; }
+.channelbar { margin-top: 6px; padding: 5px 8px; display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; font-size: 0.78rem; overflow-x: auto; scrollbar-width: none; }
+.channelbar > * { flex: none; }
 .cb-label { color: #9a9a9a; font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em; margin-right: 4px; }
 .chbtn {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; cursor: pointer;

@@ -58,36 +58,36 @@ function histone(p, f, mitosis) {
 const REPORTERS = {
   sa: {
     name: 'Fucci(SA) / Fucci2a', desc: 'mCherry-hCdt1(30/120) + mVenus-hGem(1/110)',
-    ch: [RGB.red, RGB.green], chNames: ['mCherry-hCdt1', 'mVenus-hGem'], fn: fucciSA,
+    ch: [RGB.red, RGB.green], chNames: ['hCdt1', 'hGem'], fn: fucciSA,
     legend: [[RGB.red, 'G1 (dim in early G1)'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.red, 'G0']],
   },
   h2bsa: {
     name: 'H2B-Fucci(SA)', desc: 'Fucci(SA) + H2B-Cerulean nuclear marker for tracking',
-    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1', 'mVenus-hGem', 'H2B-Cerulean'],
+    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1', 'hGem', 'H2B'],
     fn: (p, f, g0, m) => [...fucciSA(p, f, g0), histone(p, f, m)],
     legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'H2B-Cerulean (all nuclei, bright in M)']],
   },
   ca: {
     name: 'Fucci(CA)', desc: 'mCherry-hCdt1(1/100)Cy(−) + mVenus-hGem(1/110)',
-    ch: [RGB.red, RGB.green], chNames: ['mCherry-hCdt1(CA)', 'mVenus-hGem'], fn: fucciCA,
+    ch: [RGB.red, RGB.green], chNames: ['hCdt1(CA)', 'hGem'], fn: fucciCA,
     legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.red, 'G0']],
   },
   h1ca: {
     name: 'H1.0-Fucci(CA)', desc: 'Fucci(CA) + H1.0-Cerulean nuclear marker for tracking',
-    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1(CA)', 'mVenus-hGem', 'H1.0-Cerulean'],
+    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1(CA)', 'hGem', 'H1.0'],
     fn: (p, f, g0, m) => [...fucciCA(p, f, g0), histone(p, f, m)],
     legend: [[RGB.red, 'G1'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.cer, 'H1.0-Cerulean (all nuclei, bright in M)']],
   },
   qucci: {
     name: 'Qucci', desc: 'Fucci(CA) + p27K⁻-Cerulean marking quiescent (G0) cells',
-    ch: [RGB.red, RGB.green, RGB.white], chNames: ['mCherry-hCdt1(CA)', 'mVenus-hGem', 'p27K⁻-Cerulean'],
+    ch: [RGB.red, RGB.green, RGB.white], chNames: ['hCdt1(CA)', 'hGem', 'p27K⁻'],
     // p27K⁻ is high in G0 and shows a small transient peak in mid-G1 of cycling cells (red + white = pink)
     fn: (p, f, g0) => g0 ? [0.25, 0, 1] : [...fucciCA(p, f, false), p === 0 ? 0.4 * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
     legend: [[RGB.red, 'G1'], [[255, 150, 160], 'mid-G1 (p27 peak)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.white, 'G0 (needs contact inhibition)']],
   },
   arl: {
     name: 'Arl13b-Fucci2a', desc: 'Fucci2a + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
-    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['mCherry-hCdt1', 'mVenus-hGem', 'Arl13b-Cerulean'],
+    ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1', 'hGem', 'Arl13b'],
     fn: (p, f, g0) => [...fucciSA(p, f, g0), 0], cilia: true,   // channel 3 carries only the cilia
     legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: G0/G1 → resorbed just before M']],
   },
