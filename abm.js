@@ -221,6 +221,7 @@ function updateReporterUI() {
   document.getElementById('legend').innerHTML = rep.legend
     .map(([c, t]) => `<span><span class="dot" style="background:${css(c)}"></span>${t}</span>`).join('');
   buildChannelBar();
+  if (charts.cPop && charts.cPop.ctx) { sizeCharts(); drawCharts(); }   // channel bar height may change: re-level the columns
 }
 
 const GRAY = [235, 235, 235];
@@ -859,12 +860,16 @@ for (const id of ['cPop', 'cPhase', 'cHist']) charts[id] = { el: document.getEle
 
 function sizeCharts() {
   const dpr = window.devicePixelRatio || 1;
-  // In the three-column layout the charts share the right-hand column with the stats, so size them to fit the window
+  // In the three-column layout, size the charts so the right-hand column ends level with the image column
   let h = 130;
   if (window.innerWidth > 1180) {
-    const appH = Math.max(440, window.innerHeight - 215);
-    const statsH = statsEl.offsetHeight > 50 ? statsEl.offsetHeight : 140;
-    h = Math.round(Math.min(130, Math.max(70, (appH - statsH - 8 - 3 * 52) / 3)));
+    const colH = document.querySelector('.viewcol').offsetHeight;
+    const chartsBox = document.querySelector('.sidecol .charts');
+    let over = 0;   // everything in each chart panel except its canvas (title, padding, border)
+    for (const k in charts) over += charts[k].el.parentElement.offsetHeight - charts[k].el.offsetHeight;
+    const cs = getComputedStyle(chartsBox);
+    const gaps = parseFloat(cs.marginTop) + 2 * (parseFloat(cs.rowGap) || 8);
+    h = Math.floor(Math.min(240, Math.max(60, (colH - statsEl.offsetHeight - gaps - over) / 3)));
   }
   for (const k in charts) {
     const ch = charts[k], w = ch.el.clientWidth;

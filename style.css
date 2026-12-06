@@ -50,10 +50,13 @@ footer p { margin: 0; }
 /* ---------- Simulator ---------- */
 :root { --appH: max(440px, calc(100vh - 215px)); }   /* height available for the simulator below the title */
 .sim { display: grid; grid-template-columns: 250px minmax(0, 1fr) 290px; gap: 12px; align-items: start; }
-#controls { max-height: var(--appH); overflow-y: auto; scrollbar-width: thin; }
+.viewcol { align-self: start; }
+/* the controls column takes the row height set by the image column (contain: size stops it stretching the row),
+   and scrolls if its content is longer */
+#controls { align-self: stretch; contain: size; overflow-y: auto; scrollbar-width: thin; }
 /* second row of controls under the simulator */
 .below { margin-top: 12px; font-size: 0.8125rem; line-height: 1.4; }
-#sliders-below { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; align-items: start; }
+#sliders-below { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; align-items: stretch; }
 #sliders-below fieldset { background: #161616; margin: 0; padding: 4px 12px 8px; }
 .below details { margin-top: 12px; background: #161616; border: 1px solid #2a2a2a; border-radius: 6px; padding: 8px 12px; }
 .below details p { max-width: 75em; }
@@ -68,7 +71,7 @@ footer p { margin: 0; }
 @media (max-width: 921.98px) {
   .sim { grid-template-columns: 1fr; }
   .viewcol { order: -1; }
-  #controls { max-height: none; }
+  #controls { contain: none; }
 }
 .panel { background: #161616; border: 1px solid #2a2a2a; border-radius: 6px; }
 aside.panel { padding: 10px; font-size: 0.8125rem; line-height: 1.4; }
