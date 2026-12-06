@@ -65,26 +65,128 @@
 
     <div class="below">
       <div id="sliders-below"></div>
-      <details>
-          <summary>About the model</summary>
-          <p>The cycle has four phases: G1, the G1/S transition, S and G2/M. Following the multi-stage model, phase <i>p</i> with mean duration <i>T<sub>p</sub></i>
-          is split into <i>K<sub>p</sub></i> sequential exponential steps, each with rate <i>K<sub>p</sub>/T<sub>p</sub></i>. Here <i>K<sub>p</sub></i> = <i>T<sub>p</sub></i> in hours, rounded (e.g. 10 h &rarr; <i>K</i> = 10). Each phase duration is therefore Erlang-distributed with mean
-          <i>T<sub>p</sub></i> and CV 1/&radic;<i>K<sub>p</sub></i>. At the end of G2/M the cell divides into two daughters at the start of G1.</p>
-          <p>Cells move by fractional Brownian motion, with mean squared displacement 4<i>D</i>&middot;<i>t</i><sup>2<i>H</i></sup>. The Hurst exponent <i>H</i> sets persistence: 0.5 is Brownian, above 0.5 cells keep going the way they were moving, and below 0.5 they tend to reverse. (This uses a Markovian approximation: a few Ornstein&ndash;Uhlenbeck processes per cell, with timescales from 0.1 to 300 h.) Mechanically each cell is a disc that repels overlapping neighbours. It is drawn as an ellipse of the same area, about 2.5:1 when sparse, rounding to about 1.6:1 at high local confluence and fully round in mitosis. Each cell's long axis aligns with those of the cells it touches (nematic alignment, strength set by the slider) and with its direction of travel. Cells crawl preferentially along that axis and divide along it. Cells grow from radius <i>R</i>/&radic;2 at birth to <i>R</i> at
-          division, so area doubles each cycle and division always has room. Growth stalls while a cell is compressed.
-          With contact inhibition on, a G1 cell counts as crowded when the local confluence around it (cell-covered fraction within 3 radii)
-          is above the threshold, or when it has been unable to grow. Before the restriction point, a crowded cell enters G0 at rate
-          1/<i>t</i><sub>arrest</sub>, and no crowded cell can pass the restriction point. Arrested cells resume once they have space again.</p>
-          <p>Each reporter maps the cell state to fluorophore intensities, which are drawn as additive channels.
-          With Arl13b-Fucci2a, the primary cilium assembles in G1 (and is present in G0), persists through G1/S, S and G2, and is resorbed just before mitosis
-          (the last quarter of G2/M), as seen with the cell/cilia cycle biosensor (<a href="https://doi.org/10.1016/j.devcel.2018.10.027" target="_blank" rel="noopener">Ford et al., 2018</a>).
-          Dashed lines show predictions for an uninhibited, exponentially growing population: growth rate &lambda; solves
-          2&prod;<sub>p</sub>(<i>r<sub>p</sub></i>/(<i>r<sub>p</sub></i>+&lambda;))<sup><i>K<sub>p</sub></i></sup> = 1, with <i>r<sub>p</sub></i> = <i>K<sub>p</sub></i>/<i>T<sub>p</sub></i>.</p>
-          <p class="ref">References: Yates CA, Ford MJ, Mort RL (2017). A multi-stage representation of cell proliferation as a Markov process.
-          <i>Bull Math Biol</i> 79:2905&ndash;2928. <a href="https://doi.org/10.1007/s11538-017-0356-4" target="_blank" rel="noopener">doi:10.1007/s11538-017-0356-4</a><br>
-          Ford MJ, Yeyati PL, Mali GR, <i>et al.</i>, Mill P, Mort RL (2018). A cell/cilia cycle biosensor for single-cell kinetics reveals persistence of cilia after G1/S transition is a general property in cells and mice.
-          <i>Dev Cell</i> 47:509&ndash;523. <a href="https://doi.org/10.1016/j.devcel.2018.10.027" target="_blank" rel="noopener">doi:10.1016/j.devcel.2018.10.027</a></p>
-        </details>
+      <details class="about">
+        <summary>About the model</summary>
+        <div class="about-grid">
+
+          <section>
+            <h4>1. Cell cycle: multi-stage model</h4>
+            <p>Each cell passes through four phases <i>p</i> = G1, G1/S, S, G2/M with mean durations <i>T<sub>p</sub></i>.
+            Following <a href="https://doi.org/10.1007/s11538-017-0356-4" target="_blank" rel="noopener">Yates, Ford &amp; Mort (2017)</a>,
+            each phase is split into <i>K<sub>p</sub></i> sequential steps, each with an exponentially distributed waiting time:</p>
+            <div class="eq"><i>K<sub>p</sub></i> = max(1, round(<i>T<sub>p</sub></i> / 1&nbsp;h)), &nbsp;&nbsp; rate <i>r<sub>p</sub></i> = <i>K<sub>p</sub></i> / <i>T<sub>p</sub></i></div>
+            <p>So each phase duration is Erlang-distributed, and the whole cycle is a sum of Erlangs:</p>
+            <div class="eq"><i>&tau;<sub>p</sub></i> ~ Erlang(<i>K<sub>p</sub></i>, <i>r<sub>p</sub></i>), &nbsp; E[<i>&tau;<sub>p</sub></i>] = <i>T<sub>p</sub></i>, &nbsp; CV = 1/&radic;<i>K<sub>p</sub></i>
+              <br>CV<sub>cycle</sub> = &radic;(&Sigma;<sub><i>p</i></sub> <i>T<sub>p</sub></i><sup>2</sup>/<i>K<sub>p</sub></i>) / &Sigma;<sub><i>p</i></sub> <i>T<sub>p</sub></i></div>
+            <p>Waiting times are simulated exactly; leftover time carries over between steps. At the end of G2/M the cell divides.
+            Mitosis (M) is taken as the last quarter of the G2/M steps.</p>
+          </section>
+
+          <section>
+            <h4>2. Growth and division</h4>
+            <p>A cell's target radius follows its expected progress <i>s</i> through the cycle (0 at birth, 1 at division), so its area doubles each cycle:</p>
+            <div class="eq"><i>s</i> = (&Sigma;<sub><i>q</i>&lt;<i>p</i></sub> <i>T<sub>q</sub></i> + (<i>j</i>/<i>K<sub>p</sub></i>) <i>T<sub>p</sub></i>) / &Sigma;<sub><i>q</i></sub> <i>T<sub>q</sub></i>,
+              &nbsp;&nbsp; <i>r</i>*(<i>s</i>) = <i>R</i> &radic;((1 + <i>s</i>)/2)</div>
+            <p>where <i>j</i> is the current step within phase <i>p</i>. The actual radius relaxes towards <i>r</i>* only while the cell has room:</p>
+            <div class="eq">d<i>r</i>/d<i>t</i> = (<i>r</i>* &minus; <i>r</i>) / <i>&tau;<sub>g</sub></i> &nbsp; if &Sigma;<sub><i>j</i></sub> <i>&delta;<sub>ij</sub></i> &lt; 0.15 <i>r</i>, &nbsp; else 0 &nbsp;&nbsp; (<i>&tau;<sub>g</sub></i> = 1 h)</div>
+            <p>At division the area halves: each daughter has radius <i>r</i>/&radic;2. Daughters are placed &plusmn;0.7&nbsp;<i>r</i>/&radic;2 apart along the mother's long axis.
+            They start round and inherit opposite motility memory, so sisters move apart.</p>
+          </section>
+
+          <section>
+            <h4>3. Mechanics</h4>
+            <p>Mechanically each cell is a disc of radius <i>r<sub>i</sub></i>. Overlapping discs push apart. With overlap
+            <i>&delta;<sub>ij</sub></i> = <i>r<sub>i</sub></i> + <i>r<sub>j</sub></i> &minus; <i>d<sub>ij</sub></i> &gt; 0 and unit vector <b>n</b><sub><i>ij</i></sub> from <i>j</i> to <i>i</i>,
+            each time step (&Delta;<i>t</i> = 0.05 h) moves the cell by</p>
+            <div class="eq">&Delta;<b>x</b><sub><i>i</i></sub> = <i>k</i> &Sigma;<sub><i>j</i></sub> <i>&delta;<sub>ij</sub></i> <b>n</b><sub><i>ij</i></sub> + &Delta;<b>x</b><sub><i>i</i></sub><sup>motility</sup>, &nbsp;&nbsp; <i>k</i> = 0.4</div>
+            <p>This is overdamped (no inertia): a fraction <i>k</i> of each overlap is resolved per step.</p>
+          </section>
+
+          <section>
+            <h4>4. Contact inhibition, G0 and the restriction point</h4>
+            <p>Each cell senses its <b>local confluence</b>: the fraction of a disc of radius 3<i>R</i> around it covered by cells
+            (correcting for any part of the disc outside the dish, <i>f</i><sub>in</sub>):</p>
+            <div class="eq"><i>&phi;<sub>i</sub></i> = (<i>r<sub>i</sub></i><sup>2</sup> + &Sigma;<sub><i>d<sub>ij</sub></i> &lt; 3<i>R</i></sub> <i>r<sub>j</sub></i><sup>2</sup>) / (9<i>R</i><sup>2</sup> <i>f</i><sub>in</sub>)</div>
+            <p>A G1 cell is <b>crowded</b> if <i>&phi;<sub>i</sub></i> &ge; <i>&phi;<sub>c</sub></i> (slider, default 75%), or if it has been unable to grow (<i>r<sub>i</sub></i> &lt; 0.9 <i>r</i>*).
+            The rules are then:</p>
+            <ul>
+              <li>Before the restriction point (the first <i>&rho;</i>&nbsp;<i>K</i><sub>G1</sub> G1 steps, <i>&rho;</i> = 70%), a crowded cell enters G0 with probability
+                1 &minus; e<sup>&minus;&Delta;<i>t</i>/<i>t</i><sub>arrest</sub></sup> per step (<i>t</i><sub>arrest</sub> = 2 h).</li>
+              <li>A crowded cell reaching the restriction point enters G0 at once: no crowded cell commits to S.</li>
+              <li>A G0 cell's cycle clock is paused. It returns to G1, at the same rate, once it is no longer crowded.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4>5. Motility: fractional Brownian motion</h4>
+            <p>Cells move with mean squared displacement</p>
+            <div class="eq">MSD(<i>t</i>) = 4<i>D</i> <i>t</i><sup>2<i>H</i></sup></div>
+            <p>The Hurst exponent <i>H</i> sets persistence: <i>H</i> = 0.5 is Brownian, <i>H</i> &gt; 0.5 is persistent, and <i>H</i> &lt; 0.5 is anti-persistent.
+            True fBm has infinite memory, so each cell carries unit-variance Ornstein&ndash;Uhlenbeck states, updated exactly:</p>
+            <div class="eq"><i>u</i>(<i>t</i>+&Delta;<i>t</i>) = <i>u</i> e<sup>&minus;&Delta;<i>t</i>/<i>&tau;<sub>k</sub></i></sup> + &radic;(1 &minus; e<sup>&minus;2&Delta;<i>t</i>/<i>&tau;<sub>k</sub></i></sup>) <i>&xi;</i>,
+              &nbsp;&nbsp; <i>&tau;<sub>k</sub></i> &isin; {0.1, 0.5, 2.5, 12.5, 60, 300} h</div>
+            <p>The per-axis step combines white noise, velocity-type terms and position-type terms:</p>
+            <div class="eq">&Delta;<i>x</i> = &radic;(2<i>c</i><sub>0</sub><i>D</i>&Delta;<i>t</i>) <i>&xi;</i> + &Sigma;<sub><i>k</i></sub> &radic;(<i>c<sub>k</sub></i><sup>v</sup><i>D</i>) <i>u&#772;<sub>k</sub></i> &Delta;<i>t</i> + &Sigma;<sub><i>k</i></sub> &radic;(<i>c<sub>k</sub></i><sup>p</sup><i>D</i>) &Delta;<i>y<sub>k</sub></i></div>
+            <p>The weights <i>c</i> &ge; 0 are fitted by non-negative least squares (whenever <i>H</i> changes) so that the MSD follows <i>t</i><sup>2<i>H</i></sup> from 0.05 to 150 h.
+            The exponent is accurate to about &plusmn;0.02.</p>
+          </section>
+
+          <section>
+            <h4>6. Shape, alignment and directed crawling</h4>
+            <p>Each cell is drawn as an ellipse with the same area as its disc: semi-axes <i>r</i>&radic;<i>a</i> and <i>r</i>/&radic;<i>a</i>.
+            The aspect ratio <i>a</i> relaxes (over 0.5 h) towards</p>
+            <div class="eq"><i>a</i>* = 2.5 &minus; 0.9 &middot; clamp((<i>&phi;</i> &minus; 0.3)/0.5, 0, 1), &nbsp;&nbsp; or 1.05 in mitosis</div>
+            <p>so cells are spindle-shaped when sparse, rounder when confluent and round when dividing. The long axis <i>&theta;</i> (defined mod &pi;) turns towards
+            the mean axis of touching neighbours, and towards the direction of travel <i>&psi;</i>:</p>
+            <div class="eq">d<i>&theta;<sub>i</sub></i>/d<i>t</i> = <i>&kappa;</i> &lang;sin 2(<i>&theta;<sub>j</sub></i> &minus; <i>&theta;<sub>i</sub></i>)&rang;<sub>contacts</sub> + 0.5 sin 2(<i>&psi;<sub>i</sub></i> &minus; <i>&theta;<sub>i</sub></i>) + &radic;(2<i>D<sub>r</sub></i>) <i>&eta;</i></div>
+            <p>Here <i>&kappa;</i> is the alignment slider and <i>D<sub>r</sub></i> = 0.1 h<sup>&minus;1</sup>. Cells crawl preferentially along their axis:
+            the motility step's variance is scaled by 2(0.5 + 0.4<i>e</i>) along the axis and 2(0.5 &minus; 0.4<i>e</i>) across it,
+            with elongation <i>e</i> = (<i>a</i> &minus; 1)/1.5. The total MSD is unchanged.</p>
+          </section>
+
+          <section>
+            <h4>7. Fucci reporters and imaging</h4>
+            <p>Each reporter maps a cell's state (phase, progress <i>f</i> through it, G0, mitosis) to fluorophore intensities in [0, 1].
+            These are drawn as additive channels, so red + green appears yellow.</p>
+            <ul>
+              <li><b>Fucci(SA)/Fucci2a:</b> Cdt1(30/120) rises through G1 (dim in early G1), persists into G1/S, then is degraded in S.
+                Geminin rises from G1/S and stays high to M. So G1 is red, G1/S yellow and S/G2/M green.</li>
+              <li><b>Fucci(CA):</b> the Cdt1 probe is destroyed at S onset and re-accumulates in G2. So G1 is red, S green and G2/M yellow.</li>
+              <li><b>Qucci:</b> Fucci(CA) plus p27K<sup>&minus;</sup>: high in G0 (white), with a small mid-G1 peak in cycling cells (pink).</li>
+              <li><b>H2B / H1.0-Cerulean:</b> follows DNA content (0.45 in G1, rising through S to 0.6 in G2) and reaches 1 in M as chromatin condenses.</li>
+              <li><b>Arl13b-Cerulean cilium:</b> assembles once G1 is 30% complete (or in G0), persists through G1/S, S and G2, and is resorbed just before M
+                (<a href="https://doi.org/10.1016/j.devcel.2018.10.027" target="_blank" rel="noopener">Ford et al., 2018</a>).</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4>8. Boundaries, seeding and numerics</h4>
+            <p>The field is 1000 &times; 1000 &micro;m.</p>
+            <ul>
+              <li><b>Boundaries:</b> periodic (wraps around), well edge (cells stop and lose persistence), reflecting (mirror, persistence reversed),
+                or wound assay (periodic top/bottom, walls left/right).</li>
+              <li><b>Seeding:</b> uniform, central colony, near-confluent, or two near-confluent sheets at the left and right edges with a gap between them.</li>
+              <li><b>Time step:</b> &Delta;<i>t</i> = 0.05 h. Local confluence is recomputed every 4 steps; neighbours are found with a uniform grid.</li>
+              <li><b>Cap:</b> at most 12,000 cells. Near the cap, cells wait at the end of G1.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h4>9. Theory overlays (dashed lines)</h4>
+            <p>For an uninhibited, exponentially growing population, the Malthusian growth rate <i>&lambda;</i> solves</p>
+            <div class="eq">2 &prod;<sub><i>p</i></sub> (<i>r<sub>p</sub></i> / (<i>r<sub>p</sub></i> + <i>&lambda;</i>))<sup><i>K<sub>p</sub></i></sup> = 1</div>
+            <p>The stable fraction of cells in step <i>n</i> follows from the multi-stage ODEs:</p>
+            <div class="eq"><i>c</i><sub>1</sub> &prop; 1/(<i>&lambda;</i> + <i>r</i><sub>1</sub>), &nbsp;&nbsp; <i>c<sub>n</sub></i> = <i>c</i><sub><i>n</i>&minus;1</sub> <i>r</i><sub><i>n</i>&minus;1</sub> / (<i>&lambda;</i> + <i>r<sub>n</sub></i>)</div>
+            <p>Summing <i>c<sub>n</sub></i> over each phase gives the dashed phase fractions. The cycle-time curve is the convolution of the four Erlang densities.
+            The measured histogram can sit slightly left of it, because short cycles finish first in a growing population.</p>
+          </section>
+
+        </div>
+        <p class="ref">References: Yates CA, Ford MJ, Mort RL (2017). A multi-stage representation of cell proliferation as a Markov process.
+        <i>Bull Math Biol</i> 79:2905&ndash;2928. <a href="https://doi.org/10.1007/s11538-017-0356-4" target="_blank" rel="noopener">doi:10.1007/s11538-017-0356-4</a><br>
+        Ford MJ, Yeyati PL, Mali GR, <i>et al.</i>, Mill P, Mort RL (2018). A cell/cilia cycle biosensor for single-cell kinetics reveals persistence of cilia after G1/S transition is a general property in cells and mice.
+        <i>Dev Cell</i> 47:509&ndash;523. <a href="https://doi.org/10.1016/j.devcel.2018.10.027" target="_blank" rel="noopener">doi:10.1016/j.devcel.2018.10.027</a></p>
+      </details>
     </div>
   </div>
 </main>
