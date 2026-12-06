@@ -18,6 +18,8 @@ Pick a reporter from the dropdown, or link straight to one with `?reporter=`:
 | `qucci` | Qucci | as Fucci(CA), plus a pink tint in mid-G1 (small p27 peak) and G0 white (p27K⁻-Cerulean); needs contact inhibition on |
 | `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium, assembled in G1 and persisting through S/G2 until it is resorbed just before M (Ford et al. 2018) |
 
+The channel bar under the image works like a multichannel confocal image. You can toggle each channel (keys 1–3) and the cytoplasm (B), switch between Colour and Grey display, or open a **Split** montage (key S, or `?split=1`) that shows each channel in its own panel next to the merge.
+
 Example: `https://richiemort79.github.io/mortlab-fucci-sim/?reporter=qucci`. Any control can be set the same way, e.g. `?reporter=ca&layout=wound&hurst=0.8&D=100`.
 
 ## Model summary

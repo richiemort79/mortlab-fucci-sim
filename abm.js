@@ -138,7 +138,7 @@ const CONTROLS = [
   ]},
 ];
 // Display state for the channel bar under the image (like a multichannel confocal TIFF)
-const P = { showC0: true, showC1: true, showC2: true, bodies: true, lut: 'composite' };
+const P = { showC0: true, showC1: true, showC2: true, bodies: true, lut: 'composite', split: false };
 const inputs = {};
 
 function buildControls() {
@@ -225,7 +225,7 @@ function updateReporterUI() {
 }
 
 const GRAY = [235, 235, 235];
-const lutOf = (rep, k) => P.lut === 'gray' ? GRAY : rep.ch[k];
+const lutOf = (rep, k, mode = P.lut) => mode === 'gray' ? GRAY : rep.ch[k];
 
 function buildChannelBar() {
   const rep = REPORTERS[P.reporter], bar = document.getElementById('channelbar');
@@ -243,12 +243,17 @@ function buildChannelBar() {
   rep.ch.forEach((c, k) => btn(`C${k + 1} <span class="fl">${rep.chNames[k]}</span>`, css(lutOf(rep, k)), 'showC' + k, `Toggle channel ${k + 1} (key ${k + 1})`));
   btn('<span class="fl">Cytoplasm</span>', 'rgb(165,165,165)', 'bodies', 'Toggle grey cytoplasm (key B)');
   const seg = document.createElement('span'); seg.className = 'seg';
-  for (const [v, t] of [['composite', 'Merge'], ['gray', 'Grey']]) {
+  for (const [v, t] of [['composite', 'Colour'], ['gray', 'Grey']]) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', P.lut === v ? 'true' : 'false');
     b.addEventListener('click', () => { P.lut = v; buildChannelBar(); });
     seg.appendChild(b);
   }
+  const sp = document.createElement('button');
+  sp.type = 'button'; sp.textContent = 'Split'; sp.title = 'Split-channel montage: each channel plus the merge (key S)';
+  sp.setAttribute('aria-pressed', P.split ? 'true' : 'false');
+  sp.addEventListener('click', () => { P.split = !P.split; buildChannelBar(); });
+  seg.appendChild(sp);
   bar.appendChild(seg);
 }
 
@@ -259,6 +264,7 @@ document.addEventListener('keydown', e => {
   let key = null;
   if (/^[1-3]$/.test(e.key) && +e.key <= rep.ch.length) key = 'showC' + (+e.key - 1);
   else if (e.key === 'b' || e.key === 'B') key = 'bodies';
+  else if (e.key === 's' || e.key === 'S') key = 'split';
   if (!key) return;
   P[key] = !P[key];
   buildChannelBar();
@@ -740,16 +746,21 @@ function addDisc(c, i, s, m, r) {
   if (ox && oy) { c.moveTo((x + ox) * s + r, (y + oy) * s); c.arc((x + ox) * s, (y + oy) * s, r, 0, 6.283185307179586); }
 }
 
-function render() {
-  rPerX = P.boundary === 'periodic'; rPerY = rPerX || P.boundary === 'channel';
-  const cw = view.width, ch = view.height, s = cw / W, dpr = window.devicePixelRatio || 1;
-  const c = vctx, R = P.R, rep = REPORTERS[P.reporter], m = 1.8 * R;
+// Intensities are computed once per frame and shared by all panels of a split view
+let INT = new Float32Array(MAXC * 3);
+
+// Draw one image panel into the square (ox, oy, size): the given fluorescence channels (array of channel
+// indices), optionally the cytoplasm, using colour mode 'composite' or 'gray'
+function drawPanel(c, ox, oy, size, chans, bodies, mode) {
+  const s = size / W, dpr = window.devicePixelRatio || 1, R = P.R, rep = REPORTERS[P.reporter], m = 1.8 * R;
+  c.save();
+  c.beginPath(); c.rect(ox, oy, size, size); c.clip();
+  c.translate(ox, oy);
   c.globalCompositeOperation = 'source-over';
-  c.fillStyle = '#000';
-  c.fillRect(0, 0, cw, ch);
+  c.fillStyle = '#000'; c.fillRect(0, 0, size, size);
 
   const nrOf = i => Math.max(1.2 * dpr, 0.55 * RAD[i] * s);
-  if (P.bodies) {
+  if (bodies) {
     // grey cytoplasm (one path, so overlapping cells don't stack brighter)
     c.fillStyle = 'rgba(165,165,165,0.32)';
     c.beginPath();
@@ -767,29 +778,29 @@ function render() {
   }
 
   // nuclei: one additive layer per fluorescent channel, bucketed by intensity
-  for (const b of buckets) b.length = 0;
-  const nch = rep.ch.length;
-  for (let i = 0; i < n; i++) {
-    const v = intensities(rep, i);
-    for (let k = 0; k < nch; k++) {
-      if (!P['showC' + k] || v[k] < 0.04) continue;
-      buckets[k * LEVELS + Math.min(LEVELS - 1, Math.floor(v[k] * LEVELS))].push(i);
+  c.globalCompositeOperation = 'lighter';
+  for (const k of chans) {
+    if (k >= rep.ch.length) continue;
+    for (const b of buckets) b.length = 0;
+    for (let i = 0; i < n; i++) {
+      const v = INT[i * 3 + k];
+      if (v >= 0.04) buckets[Math.min(LEVELS - 1, Math.floor(v * LEVELS))].push(i);
+    }
+    const col = lutOf(rep, k, mode).join(',');
+    for (let l = 0; l < LEVELS; l++) {
+      const list = buckets[l];
+      if (!list.length) continue;
+      c.fillStyle = `rgba(${col},${((l + 1) / LEVELS).toFixed(2)})`;
+      c.beginPath();
+      for (let q = 0; q < list.length; q++) addDisc(c, list[q], s, m, nrOf(list[q]));
+      c.fill();
     }
   }
-  c.globalCompositeOperation = 'lighter';
-  for (let k = 0; k < nch; k++) for (let l = 0; l < LEVELS; l++) {
-    const list = buckets[k * LEVELS + l];
-    if (!list.length) continue;
-    c.fillStyle = `rgba(${lutOf(rep, k).join(',')},${((l + 1) / LEVELS).toFixed(2)})`;
-    c.beginPath();
-    for (let q = 0; q < list.length; q++) addDisc(c, list[q], s, m, nrOf(list[q]));
-    c.fill();
-  }
 
-  // Arl13b-Cerulean primary cilia
-  if (rep.cilia && P.showC2) {
-    c.strokeStyle = css(lutOf(rep, 2));
-    c.lineWidth = Math.max(1.5 * dpr, 0.22 * R * s);
+  // Arl13b-Cerulean primary cilia (channel 3)
+  if (rep.cilia && chans.includes(2)) {
+    c.strokeStyle = css(lutOf(rep, 2, mode));
+    c.lineWidth = Math.max(1.2 * dpr, 0.22 * R * s);
     c.lineCap = 'round';
     c.beginPath();
     for (let i = 0; i < n; i++) {
@@ -803,17 +814,66 @@ function render() {
     }
     c.stroke();
   }
-  c.globalCompositeOperation = 'source-over';
+  c.restore();
+}
 
-  // scale bar + clock
-  const bar = 100 * s, pad = 12 * dpr;
+function scaleBar(c, ox, oy, size) {
+  const dpr = window.devicePixelRatio || 1, bar = 100 * size / W, pad = 10 * dpr;
   c.fillStyle = '#f0f0f0';
-  c.fillRect(cw - pad - bar, ch - pad - 3 * dpr, bar, 3 * dpr);
-  c.font = `${12 * dpr}px Roboto, system-ui, sans-serif`;
+  c.fillRect(ox + size - pad - bar, oy + size - pad - 3 * dpr, bar, 3 * dpr);
+  c.font = `${11 * dpr}px Roboto, system-ui, sans-serif`;
   c.textAlign = 'center';
-  c.fillText('100 µm', cw - pad - bar / 2, ch - pad - 8 * dpr);
+  c.fillText('100 µm', ox + size - pad - bar / 2, oy + size - pad - 8 * dpr);
+}
+
+// Panel layout for the split view: each fluorescence channel, then (for two-channel reporters) the cytoplasm,
+// then the merge, in a 2 × 2 grid
+function splitPanels() {
+  const rep = REPORTERS[P.reporter], nch = rep.ch.length, out = [];
+  for (let k = 0; k < nch; k++) out.push({ chans: [k], bodies: false, mode: P.lut, label: `C${k + 1}  ${rep.chNames[k]}`, col: css(lutOf(rep, k)) });
+  if (nch < 3) out.push({ chans: [], bodies: true, mode: 'composite', label: 'Cytoplasm', col: 'rgb(165,165,165)' });
+  const shown = [0, 1, 2].filter(k => k < nch && P['showC' + k]);
+  out.push({ chans: shown, bodies: P.bodies, mode: 'composite', label: 'Merge', col: '#f0f0f0', merge: true });
+  return out;
+}
+const SPLIT_GAP = 2;   // px (×dpr) between montage panels
+
+function render() {
+  rPerX = P.boundary === 'periodic'; rPerY = rPerX || P.boundary === 'channel';
+  const cw = view.width, ch = view.height, dpr = window.devicePixelRatio || 1, c = vctx, rep = REPORTERS[P.reporter];
+  if (INT.length < n * 3) INT = new Float32Array(MAXC * 3);
+  for (let i = 0; i < n; i++) {
+    const v = intensities(rep, i);
+    INT[i * 3] = v[0]; INT[i * 3 + 1] = v[1]; INT[i * 3 + 2] = v[2] || 0;
+  }
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = '#161616';
+  c.fillRect(0, 0, cw, ch);
+
+  if (!P.split) {
+    drawPanel(c, 0, 0, cw, [0, 1, 2].filter(k => P['showC' + k]), P.bodies, P.lut);
+    scaleBar(c, 0, 0, cw);
+  } else {
+    const g = SPLIT_GAP * dpr, size = (cw - g) / 2;
+    splitPanels().forEach((pn, idx) => {
+      const ox = (idx % 2) * (size + g), oy = Math.floor(idx / 2) * (size + g);
+      drawPanel(c, ox, oy, size, pn.chans, pn.bodies, pn.mode);
+      c.font = `600 ${11 * dpr}px Roboto, system-ui, sans-serif`;
+      c.textAlign = 'left';
+      const tw = c.measureText(pn.label).width, lx = ox + 6 * dpr, ly = oy + size - 6 * dpr;
+      c.fillStyle = 'rgba(0,0,0,0.7)';
+      c.fillRect(lx, ly - 15 * dpr, tw + 8 * dpr, 15 * dpr);
+      c.fillStyle = pn.col;
+      c.fillText(pn.label, lx + 4 * dpr, ly - 4 * dpr);
+      if (pn.merge) scaleBar(c, ox, oy, size);
+    });
+  }
+
+  // clock
+  c.fillStyle = '#f0f0f0';
+  c.font = `${12 * dpr}px Roboto, system-ui, sans-serif`;
   c.textAlign = 'left';
-  const days = Math.floor(t / 24), hrs = t - days * 24;
+  const days = Math.floor(t / 24), hrs = t - days * 24, pad = 12 * dpr;
   c.fillText(`t = ${t.toFixed(1)} h  (${days} d ${hrs.toFixed(0)} h)   N = ${n}`, pad, pad + 10 * dpr);
 }
 
@@ -1008,13 +1068,16 @@ document.addEventListener('keydown', e => {
 document.getElementById('reset').addEventListener('click', () => { reset(); updateStats(); });
 view.addEventListener('click', e => {
   const rect = view.getBoundingClientRect();
-  const x = (e.clientX - rect.left) / rect.width * W, y = (e.clientY - rect.top) / rect.height * H;
+  let u = (e.clientX - rect.left) / rect.width, v = (e.clientY - rect.top) / rect.height;
+  if (P.split) { u = (u * 2) % 1; v = (v * 2) % 1; }   // any montage panel maps to the same field
+  const x = u * W, y = v * H;
   addCell(clamp(x, P.R, W - P.R), clamp(y, P.R, H - P.R), 0, 0, t);
 });
 window.addEventListener('resize', () => { sizeView(); sizeCharts(); drawCharts(); });
 
 buildControls();
 // Any control can be set from the URL, e.g. ?reporter=qucci&layout=wound, so other pages can link to a set-up
+if (new URLSearchParams(location.search).get('split') === '1') P.split = true;
 for (const [k, v] of new URLSearchParams(location.search)) {
   const e = inputs[k];
   if (!e || !(k in P)) continue;
