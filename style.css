@@ -124,7 +124,6 @@ legend { color: #9a9a9a; font-size: 0.72rem; text-transform: uppercase; letter-s
 .checks { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .checks .ctl { margin: 4px 0; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-.repdesc { color: #9a9a9a; font-size: 0.8rem; margin: 2px 0 4px; }
 
 details { color: #9a9a9a; }
 details summary { cursor: pointer; color: #f0f0f0; }

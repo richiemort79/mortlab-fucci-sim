@@ -197,7 +197,7 @@ function buildControls() {
         fs.appendChild(b);
       }
       if (c.id === 'reporter') {
-        const d = document.createElement('div'); d.className = 'repdesc'; d.id = 'repDesc'; fs.appendChild(d);
+
       }
     }
     (g.below ? document.getElementById('sliders-below') : root).appendChild(fs);
@@ -216,7 +216,7 @@ function onParam(c) {
 
 function updateReporterUI() {
   const rep = REPORTERS[P.reporter];
-  document.getElementById('repDesc').textContent = rep.desc;
+  inputs.reporter.inp.title = rep.desc;   // full construct names on hover
   document.getElementById('repName').textContent = rep.name;
   document.getElementById('legend').innerHTML = rep.legend
     .map(([c, t]) => `<span><span class="dot" style="background:${css(c)}"></span>${t}</span>`).join('');
@@ -960,7 +960,7 @@ function niceTicks(lo, hi, count = 4) {
 const fmtTick = v => Math.abs(v) >= 1000 ? (v / 1000) + 'k' : String(+v.toPrecision(4));
 
 function axes(ch, x0, x1, y0, y1, { logy = false, compact = false } = {}) {
-  const c = ch.ctx, L = compact ? 26 : 38, Rm = compact ? 4 : 8, T = compact ? 2 : 6, B = compact ? 14 : 22;
+  const c = ch.ctx, L = compact ? 4 : 38, Rm = compact ? 4 : 8, T = compact ? 2 : 6, B = compact ? 14 : 22;
   c.clearRect(0, 0, ch.w, ch.h);
   const pw = ch.w - L - Rm, ph = ch.h - T - B;
   const ly0 = logy ? Math.log10(Math.max(y0, 1)) : y0, ly1 = logy ? Math.log10(y1) : y1;
@@ -975,10 +975,12 @@ function axes(ch, x0, x1, y0, y1, { logy = false, compact = false } = {}) {
   for (const v of yt) {
     const y = Math.round(sy(v)) + 0.5;
     c.strokeStyle = '#262626'; c.beginPath(); c.moveTo(L, y); c.lineTo(L + pw, y); c.stroke();
-    c.fillStyle = '#9a9a9a'; c.fillText(fmtTick(v), L - 5, y);
+    if (!compact) { c.fillStyle = '#9a9a9a'; c.fillText(fmtTick(v), L - 5, y); }
   }
   c.textAlign = 'center'; c.textBaseline = 'top';
-  for (const v of niceTicks(x0, x1, 5)) c.fillText(fmtTick(v), sx(v), T + ph + 4);
+  c.fillStyle = '#9a9a9a';
+  const xt = niceTicks(x0, x1, compact ? 3 : 5);
+  for (const v of xt) c.fillText(fmtTick(v) + (compact && v === xt[xt.length - 1] ? ' h' : ''), sx(v), T + ph + (compact ? 2 : 4));
   c.strokeStyle = '#3a3a3a';
   c.beginPath(); c.moveTo(L + 0.5, T); c.lineTo(L + 0.5, T + ph + 0.5); c.lineTo(L + pw, T + ph + 0.5); c.stroke();
   return { c, sx, sy, L, T, pw, ph };
@@ -1007,13 +1009,14 @@ function drawTrace() {
     } else bands.push([t0, t0 + T[p], PHASE_CSS[p], PHASE_NAMES[p]]);
     t0 += T[p];
   }
-  c.font = '10px Roboto, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+  c.font = '9px Roboto, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
   for (const [x0, x1, col, lab] of bands) {
-    c.globalAlpha = 0.13; c.fillStyle = col;
+    c.globalAlpha = 0.12; c.fillStyle = col;
     c.fillRect(a.sx(x0), a.T, a.sx(x1) - a.sx(x0), a.ph);
-    c.globalAlpha = 1; c.fillStyle = col;
-    if (a.sx(x1) - a.sx(x0) > 12) c.fillText(lab, (a.sx(x0) + a.sx(x1)) / 2, a.T + 1);
+    c.globalAlpha = 0.75; c.fillStyle = col;
+    if (a.sx(x1) - a.sx(x0) > 14) c.fillText(lab, (a.sx(x0) + a.sx(x1)) / 2, a.T + 1);
   }
+  c.globalAlpha = 1;
   // state at time τ through the cycle
   const state = tau => {
     let p = 0, s0 = 0;
@@ -1021,21 +1024,25 @@ function drawTrace() {
     const f = Math.min(1, Math.max(1e-3, (tau - s0) / T[p]));
     return { p, f, m: p === NPH - 1 && f >= M_FRAC };
   };
-  const N = 240, ts = Array.from({ length: N + 1 }, (_, i) => tot * i / N), st = ts.map(state);
-  c.lineWidth = 2;
+  const N = 300, ts = Array.from({ length: N + 1 }, (_, i) => tot * i / N), st = ts.map(state);
+  // Gaussian smoothing (σ ≈ 0.5 h) so the traces look like measured intensity time courses
+  const sig = 0.5 / (tot / N), half = Math.ceil(3 * sig);
+  const ker = Array.from({ length: 2 * half + 1 }, (_, i) => Math.exp(-(((i - half) / sig) ** 2) / 2));
+  const smooth = ys => ys.map((_, i) => {
+    let sw = 0, sv = 0;
+    for (let k = -half; k <= half; k++) { const j = Math.min(N, Math.max(0, i + k)), w = ker[k + half]; sw += w; sv += w * ys[j]; }
+    return sv / sw;
+  });
+  const curve = (ys, col, w, dash) => {
+    c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; c.setLineDash(dash || []);
+    line(a, ts, smooth(ys));
+  };
   for (let k = 0; k < rep.ch.length; k++) {
     if (rep.cilia && k === 2) continue;   // Arl13b channel carries only the cilium, drawn below
-    c.strokeStyle = css(rep.ch[k]);
-    line(a, ts, st.map(q => rep.fn(q.p, q.f, false, q.m)[k] || 0));
+    curve(st.map(q => rep.fn(q.p, q.f, false, q.m)[k] || 0), css(rep.ch[k]), 2.2);
   }
-  if (rep.cilia) {   // cilium present (1) / absent (0)
-    c.strokeStyle = css(RGB.cer); c.setLineDash([4, 3]);
-    line(a, ts, st.map(q => (q.p === 0 ? q.f > 0.3 : !q.m) ? 1 : 0));
-    c.setLineDash([]);
-  }
-  c.lineWidth = 1;
-  document.getElementById('traceLegend').innerHTML = rep.ch.map((col, k) =>
-    `<span style="color:${css(col)}">${rep.cilia && k === 2 ? 'cilium (dashed)' : rep.chNames[k]}</span>`).join(' · ') ;
+  if (rep.cilia) curve(st.map(q => (q.p === 0 ? q.f > 0.3 : !q.m) ? 0.92 : 0), css(RGB.cer), 1.8, [4, 3]);   // cilium present / absent
+  c.setLineDash([]); c.lineWidth = 1;
 }
 
 function drawCharts() {
