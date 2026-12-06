@@ -918,8 +918,16 @@ function updateStats() {
 const charts = {};
 for (const id of ['cPop', 'cPhase', 'cHist']) charts[id] = { el: document.getElementById(id) };
 
+const traceChart = { el: document.getElementById('cTrace') };
+
 function sizeCharts() {
   const dpr = window.devicePixelRatio || 1;
+  {   // reference trace in the controls column: fills its (CSS-sized) box
+    const tc = traceChart, w = tc.el.clientWidth, h = tc.el.clientHeight;
+    tc.el.width = Math.round(w * dpr); tc.el.height = Math.round(h * dpr);
+    tc.ctx = tc.el.getContext('2d'); tc.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tc.w = w; tc.h = h;
+  }
   // In the three-column layout, size the charts so the right-hand column ends level with the image column
   let h = 130;
   if (window.innerWidth > 1180) {
@@ -951,14 +959,14 @@ function niceTicks(lo, hi, count = 4) {
 }
 const fmtTick = v => Math.abs(v) >= 1000 ? (v / 1000) + 'k' : String(+v.toPrecision(4));
 
-function axes(ch, x0, x1, y0, y1, { logy = false } = {}) {
-  const c = ch.ctx, L = 38, Rm = 8, T = 6, B = 22;
+function axes(ch, x0, x1, y0, y1, { logy = false, compact = false } = {}) {
+  const c = ch.ctx, L = compact ? 26 : 38, Rm = compact ? 4 : 8, T = compact ? 2 : 6, B = compact ? 14 : 22;
   c.clearRect(0, 0, ch.w, ch.h);
   const pw = ch.w - L - Rm, ph = ch.h - T - B;
   const ly0 = logy ? Math.log10(Math.max(y0, 1)) : y0, ly1 = logy ? Math.log10(y1) : y1;
   const sx = v => L + (v - x0) / (x1 - x0 || 1) * pw;
   const sy = v => T + ph - ((logy ? Math.log10(Math.max(v, 1e-9)) : v) - ly0) / (ly1 - ly0 || 1) * ph;
-  c.font = '11px Roboto, system-ui, sans-serif';
+  c.font = compact ? '9px Roboto, system-ui, sans-serif' : '11px Roboto, system-ui, sans-serif';
   c.lineWidth = 1;
   let yt;
   if (logy) { yt = []; for (let e = Math.floor(ly0); e <= Math.ceil(ly1); e++) if (e >= ly0 - 1e-9 && e <= ly1 + 1e-9) yt.push(10 ** e); }
@@ -982,7 +990,56 @@ function line(a, xs, ys) {
   a.c.stroke();
 }
 
+// Reference: reporter intensities through one average cell cycle (each phase at its mean duration)
+function drawTrace() {
+  const tc = traceChart;
+  if (!tc.ctx || tc.h < 40) return;
+  const rep = REPORTERS[P.reporter], T = [0, 1, 2, 3].map(p => P['T' + p]), tot = T.reduce((a, b) => a + b, 0);
+  const a = axes(tc, 0, tot, 0, 1.15, { compact: true });
+  const c = a.c;
+  // phase bands (G2/M split into G2 and M, the last quarter)
+  const bands = [];
+  let t0 = 0;
+  for (let p = 0; p < NPH; p++) {
+    if (p === NPH - 1) {
+      bands.push([t0, t0 + M_FRAC * T[p], PHASE_CSS[p], 'G2']);
+      bands.push([t0 + M_FRAC * T[p], t0 + T[p], '#e6e6e6', 'M']);
+    } else bands.push([t0, t0 + T[p], PHASE_CSS[p], PHASE_NAMES[p]]);
+    t0 += T[p];
+  }
+  c.font = '10px Roboto, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
+  for (const [x0, x1, col, lab] of bands) {
+    c.globalAlpha = 0.13; c.fillStyle = col;
+    c.fillRect(a.sx(x0), a.T, a.sx(x1) - a.sx(x0), a.ph);
+    c.globalAlpha = 1; c.fillStyle = col;
+    if (a.sx(x1) - a.sx(x0) > 12) c.fillText(lab, (a.sx(x0) + a.sx(x1)) / 2, a.T + 1);
+  }
+  // state at time τ through the cycle
+  const state = tau => {
+    let p = 0, s0 = 0;
+    while (p < NPH - 1 && tau >= s0 + T[p]) { s0 += T[p]; p++; }
+    const f = Math.min(1, Math.max(1e-3, (tau - s0) / T[p]));
+    return { p, f, m: p === NPH - 1 && f >= M_FRAC };
+  };
+  const N = 240, ts = Array.from({ length: N + 1 }, (_, i) => tot * i / N), st = ts.map(state);
+  c.lineWidth = 2;
+  for (let k = 0; k < rep.ch.length; k++) {
+    if (rep.cilia && k === 2) continue;   // Arl13b channel carries only the cilium, drawn below
+    c.strokeStyle = css(rep.ch[k]);
+    line(a, ts, st.map(q => rep.fn(q.p, q.f, false, q.m)[k] || 0));
+  }
+  if (rep.cilia) {   // cilium present (1) / absent (0)
+    c.strokeStyle = css(RGB.cer); c.setLineDash([4, 3]);
+    line(a, ts, st.map(q => (q.p === 0 ? q.f > 0.3 : !q.m) ? 1 : 0));
+    c.setLineDash([]);
+  }
+  c.lineWidth = 1;
+  document.getElementById('traceLegend').innerHTML = rep.ch.map((col, k) =>
+    `<span style="color:${css(col)}">${rep.cilia && k === 2 ? 'cilium (dashed)' : rep.chNames[k]}</span>`).join(' · ') ;
+}
+
 function drawCharts() {
+  drawTrace();
   if (!charts.cPop.ctx) return;
   const ts = series.map(s => s.t);
   const tEnd = Math.max(1, ts.length ? ts[ts.length - 1] : 1);
