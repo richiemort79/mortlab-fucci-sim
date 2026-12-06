@@ -95,15 +95,15 @@ const CONTROLS = [
       options: Object.entries(REPORTERS).map(([k, r]) => [k, r.name]) },
   ]},
   { group: 'Cell cycle (multistage)', items: [
-    { id: 'T0', label: 'G1 mean duration', min: 1, max: 40, step: 0.5, val: 10, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 0, cycle: true },
-    { id: 'T1', label: 'G1/S mean duration', min: 0.25, max: 10, step: 0.25, val: 1.5, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 1, cycle: true },
-    { id: 'T2', label: 'S mean duration', min: 1, max: 30, step: 0.5, val: 6.5, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 2, cycle: true },
-    { id: 'T3', label: 'G2/M mean duration', min: 0.5, max: 20, step: 0.5, val: 4, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 3, cycle: true },
+    { id: 'T0', label: 'G1 duration', min: 1, max: 40, step: 0.5, val: 10, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 0, cycle: true },
+    { id: 'T1', label: 'G1/S duration', min: 0.25, max: 10, step: 0.25, val: 1.5, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 1, cycle: true },
+    { id: 'T2', label: 'S duration', min: 1, max: 30, step: 0.5, val: 6.5, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 2, cycle: true },
+    { id: 'T3', label: 'G2/M duration', min: 0.5, max: 20, step: 0.5, val: 4, fmt: v => `${v} h · K = ${stagesFor(v)}`, dot: 3, cycle: true },
   ]},
   { group: 'Motility', items: [
     { id: 'D', label: 'Motility coefficient D', min: 0, max: 500, step: 5, val: 25, unit: 'µm²/h', fbm: true },
-    { id: 'align', label: 'Alignment with neighbours', min: 0, max: 3, step: 0.1, val: 1, unit: '/h' },
-    { id: 'hurst', label: 'Hurst exponent H', min: 0.1, max: 0.95, step: 0.05, val: 0.75, fbm: true,
+    { id: 'align', label: 'Neighbour alignment', min: 0, max: 3, step: 0.1, val: 1, unit: '/h' },
+    { id: 'hurst', label: 'Hurst exponent', min: 0.1, max: 0.95, step: 0.05, val: 0.75, fbm: true,
       fmt: v => `${v.toFixed(2)} (${v > 0.5 ? 'persistent' : v < 0.5 ? 'anti-persistent' : 'Brownian'})` },
   ]},
   { group: 'Mechanics & crowding', items: [
@@ -112,7 +112,7 @@ const CONTROLS = [
         ['channel', 'Wound assay (wraps top/bottom)']] },
     { id: 'R', label: 'Cell radius at division', min: 5, max: 20, step: 0.5, val: 10, unit: 'µm' },
     { id: 'ci', label: 'Contact inhibition (G0 arrest)', type: 'check', val: true },
-    { id: 'conf', label: 'Arrest above local confluence', min: 30, max: 120, step: 5, val: 75, unit: '%' },
+    { id: 'conf', label: 'Arrest at confluence ≥', min: 30, max: 120, step: 5, val: 75, unit: '%' },
     { id: 'tArrest', label: 'Time to arrest when crowded', min: 0, max: 12, step: 0.25, val: 2, unit: 'h' },
     { id: 'rPoint', label: 'Restriction point', min: 0, max: 100, step: 5, val: 70, fmt: v => `${v}% through G1` },
   ]},
@@ -222,8 +222,6 @@ const lutOf = (rep, k) => P.lut === 'gray' ? GRAY : rep.ch[k];
 function buildChannelBar() {
   const rep = REPORTERS[P.reporter], bar = document.getElementById('channelbar');
   bar.innerHTML = '';
-  const lab = document.createElement('span'); lab.className = 'cb-label'; lab.textContent = 'Channels';
-  bar.appendChild(lab);
   const btn = (text, colour, key, title) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chbtn'; b.title = title;
@@ -237,7 +235,7 @@ function buildChannelBar() {
   rep.ch.forEach((c, k) => btn(`C${k + 1} <span class="fl">${rep.chNames[k]}</span>`, css(lutOf(rep, k)), 'showC' + k, `Toggle channel ${k + 1} (key ${k + 1})`));
   btn('<span class="fl">Cytoplasm</span>', 'rgb(165,165,165)', 'bodies', 'Toggle grey cytoplasm (key B)');
   const seg = document.createElement('span'); seg.className = 'seg';
-  for (const [v, t] of [['composite', 'Composite'], ['gray', 'Grayscale']]) {
+  for (const [v, t] of [['composite', 'Merge'], ['gray', 'Grey']]) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', P.lut === v ? 'true' : 'false');
     b.addEventListener('click', () => { P.lut = v; buildChannelBar(); });
@@ -841,11 +839,11 @@ function updateStats() {
     .map(([c, v]) => `${sw(c)}${pc(v)}`).join(' ') + ` <small>% (dim ${pc(vis.dark)})</small>`;
   const tiles = [
     ['Cells', `${n}`],
-    ['Visible nuclei (scored by colour)', visStr],
-    ['G1 / G1-S / S / G2-M', `${last.f.map(v => (100 * v).toFixed(0)).join(' / ')} <small>%</small>`],
     ['Arrested in G0', `${(100 * last.g0).toFixed(0)} <small>%</small>`],
+    ['Visible nuclei (scored by colour)', visStr, 'wide'],
+    ['G1 / G1-S / S / G2-M', `${last.f.map(v => (100 * v).toFixed(0)).join(' / ')} <small>%</small>`, 'wide'],
   ];
-  statsEl.innerHTML = tiles.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  statsEl.innerHTML = tiles.map(([k, v, cls]) => `<div class="stat ${cls || ''}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 }
 
 /* ---------------- charts ---------------- */
@@ -854,8 +852,15 @@ for (const id of ['cPop', 'cPhase', 'cHist']) charts[id] = { el: document.getEle
 
 function sizeCharts() {
   const dpr = window.devicePixelRatio || 1;
+  // In the three-column layout the charts share the right-hand column with the stats, so size them to fit the window
+  let h = 130;
+  if (window.innerWidth > 1180) {
+    const appH = Math.max(440, window.innerHeight - 215);
+    const statsH = statsEl.offsetHeight > 50 ? statsEl.offsetHeight : 140;
+    h = Math.round(Math.min(130, Math.max(70, (appH - statsH - 8 - 3 * 52) / 3)));
+  }
   for (const k in charts) {
-    const ch = charts[k], w = ch.el.clientWidth, h = 150;
+    const ch = charts[k], w = ch.el.clientWidth;
     ch.el.width = Math.round(w * dpr); ch.el.height = Math.round(h * dpr);
     ch.el.style.height = h + 'px';
     ch.ctx = ch.el.getContext('2d');
@@ -1014,4 +1019,6 @@ sizeCharts();
 computeTheory();
 reset();
 updateStats();
+sizeCharts();   // again, now that the stats panel has its real height
+drawCharts();
 requestAnimationFrame(loop);
