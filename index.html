@@ -93,7 +93,15 @@
             <p>where <i>j</i> is the current step within phase <i>p</i>. The actual radius relaxes towards <i>r</i>* only while the cell has room:</p>
             <div class="eq">d<i>r</i>/d<i>t</i> = (<i>r</i>* &minus; <i>r</i>) / <i>&tau;<sub>g</sub></i> &nbsp; if &Sigma;<sub><i>j</i></sub> <i>&delta;<sub>ij</sub></i> &lt; 0.15 <i>r</i>, &nbsp; else 0 &nbsp;&nbsp; (<i>&tau;<sub>g</sub></i> = 1 h)</div>
             <p>At division the area halves: each daughter has radius <i>r</i>/&radic;2. Daughters are placed &plusmn;0.7&nbsp;<i>r</i>/&radic;2 apart along the mother's long axis.
-            They start round and inherit opposite motility memory, so sisters move apart.</p>
+            They start round and inherit opposite motility memory, so sisters move apart, as newly divided mesenchymal cells disperse in early interphase
+            (<a href="https://doi.org/10.1371/journal.pbio.3002316" target="_blank" rel="noopener">Riddell et al., 2023</a>).</p>
+            <p>Each daughter then makes a fast, persistent run away from its sister for the first <i>&tau;<sub>b</sub></i> hours (slider, default 3&nbsp;h), on top of its normal motility:</p>
+            <div class="eq">&Delta;<b>x</b><sub><i>i</i></sub> += <i>v<sub>b</sub></i> min(1, (<i>t</i><sub>birth</sub> + <i>&tau;<sub>b</sub></i> &minus; <i>t</i>)/0.5&nbsp;h) (cos <i>&beta;<sub>i</sub></i>, sin <i>&beta;<sub>i</sub></i>) &Delta;<i>t</i>,
+              &nbsp;&nbsp; d<i>&beta;<sub>i</sub></i> = &radic;(2<i>D<sub>r</sub></i>) d<i>W</i></div>
+            <p>The heading <i>&beta;</i> starts along the division axis, pointing away from the sister, and wanders slowly (<i>D<sub>r</sub></i> = 0.1&nbsp;h<sup>&minus;1</sup>).
+            The run fades out over its last half hour, leaving the long low-motility remainder of interphase. Neighbours still push back, so the run is shorter in a crowded sheet.</p>
+            <p>Because growth stalls under compression while division still halves the area, cells in a packed sheet get smaller with each division,
+            as seen in confluent MDCK monolayers (<a href="https://doi.org/10.1073/pnas.1007809109" target="_blank" rel="noopener">Puliafito et al., 2012</a>).</p>
           </section>
 
           <section>
@@ -118,6 +126,9 @@
               <li>A crowded cell reaching the restriction point enters G0 at once: no crowded cell commits to S.</li>
               <li>A G0 cell's cycle clock is paused. It returns to G1, at the same rate, once it is no longer crowded.</li>
             </ul>
+            <p>This follows the space-dependent checkpoint at G1&ndash;S, where cells with too little room do not enter S and resume quickly
+            once they have space again, with no memory of past crowding (<a href="https://doi.org/10.1073/pnas.1323016111" target="_blank" rel="noopener">Streichan et al., 2014</a>).
+            Arrest when area falls too low matches <a href="https://doi.org/10.1073/pnas.1007809109" target="_blank" rel="noopener">Puliafito et al. (2012)</a>.</p>
           </section>
 
           <section>
@@ -163,7 +174,7 @@
               <li><b>Fucci(CA):</b> the PIP-box Cdt1 probe accumulates from S/G2 through G2, M and G1, so newborn cells are already red. It is rapidly destroyed at G1/S.
                 So G1 is red, S green and G2/M yellow. Kinetics follow
                 <a href="https://doi.org/10.1016/j.molcel.2017.10.001" target="_blank" rel="noopener">Sakaue-Sawano et al. (2017)</a> and <a href="https://doi.org/10.1371/journal.pbio.3004036" target="_blank" rel="noopener">Sudderick et al. (2026)</a>.</li>
-              <li><b>Qucci:</b> Fucci(CA) plus p27K<sup>&minus;</sup>: high in G0 (white), with a small mid-G1 peak in cycling cells (pink).</li>
+              <li><b>Qucci:</b> Fucci(CA) plus p27K<sup>&minus;</sup>-Cerulean (blue): high in G0, where Cdt1 is also high, so G0 cells look white (red + blue). Cycling cells show a small mid-G1 peak (pink).</li>
               <li><b>H2B / H1.0-Cerulean:</b> follows DNA content (0.45 in G1, rising through S to 0.6 in G2) and reaches 1 in M as chromatin condenses.</li>
               <li><b>Arl13b-Cerulean cilium:</b> assembles once G1 is 30% complete (or in G0), persists through G1/S, S and G2, and is resorbed just before M
                 (<a href="https://doi.org/10.1016/j.devcel.2018.10.027" target="_blank" rel="noopener">Ford et al., 2018</a>).</li>
@@ -179,6 +190,12 @@
               <li><b>Seeding:</b> uniform, central colony, near-confluent, or two near-confluent sheets at the left and right edges with a gap between them.</li>
               <li><b>Time step:</b> &Delta;<i>t</i> = 0.05 h. Local confluence is recomputed every 4 steps; neighbours are found with a uniform grid.</li>
               <li><b>Cap:</b> at most 12,000 cells. Near the cap, cells wait at the end of G1.</li>
+              <li><b>Pause at confluence</b> (on by default): the run pauses once cells cover at least 70% of the dish and the population has grown by less than 2% in the last 12&nbsp;h
+                (contact-inhibited, or at the cap). Press Play to carry on. While paused the image is only redrawn when something changes.</li>
+              <li><b>Track recording:</b> with <i>Record tracks</i> ticked, randomly chosen founder cells and all their descendants are sampled every frame interval.
+                <i>Download tracks</i> saves a <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table:
+                founders are tracks <i>N</i> (Mother? = 1), daughters <i>N</i>a / <i>N</i>b, then <i>N</i>aa, <i>N</i>ab and so on. X/Y are in px at 1&nbsp;&micro;m/px, unwrapped across periodic edges.
+                The channels are Ch1 Cerulean, Ch2 hGem, Ch3 hCdt1, Ch4 brightfield, each an offset plus 1000&nbsp;&times; reporter level plus noise (cilia columns are not exported).</li>
             </ul>
           </section>
 
@@ -200,7 +217,13 @@
         Sakaue-Sawano A, Yo M, Komatsu N, <i>et al.</i>, Miyawaki A (2017). Genetically encoded tools for optical dissection of the mammalian cell cycle.
         <i>Mol Cell</i> 68:626&ndash;640. <a href="https://doi.org/10.1016/j.molcel.2017.10.001" target="_blank" rel="noopener">doi:10.1016/j.molcel.2017.10.001</a><br>
         Sudderick ZR, Briggs T, <i>et al.</i>, Mort RL, Glover JD (2026). FuChi is a cell cycle biosensor for tracking cell cycle dynamics during avian development.
-        <i>PLoS Biol</i> 24:e3004036. <a href="https://doi.org/10.1371/journal.pbio.3004036" target="_blank" rel="noopener">doi:10.1371/journal.pbio.3004036</a></p>
+        <i>PLoS Biol</i> 24:e3004036. <a href="https://doi.org/10.1371/journal.pbio.3004036" target="_blank" rel="noopener">doi:10.1371/journal.pbio.3004036</a><br>
+        Puliafito A, Hufnagel L, Neveu P, <i>et al.</i>, Shraiman BI (2012). Collective and single cell behavior in epithelial contact inhibition.
+        <i>Proc Natl Acad Sci USA</i> 109:739&ndash;744. <a href="https://doi.org/10.1073/pnas.1007809109" target="_blank" rel="noopener">doi:10.1073/pnas.1007809109</a><br>
+        Riddell J, Noureen SR, Sedda L, <i>et al.</i>, Yates CA, Mort RL, Headon DJ (2023). Rapid mechanosensitive migration and dispersal of newly divided mesenchymal cells aid their recruitment into dermal condensates.
+        <i>PLoS Biol</i> 21:e3002316. <a href="https://doi.org/10.1371/journal.pbio.3002316" target="_blank" rel="noopener">doi:10.1371/journal.pbio.3002316</a><br>
+        Streichan SJ, Hoerner CR, Schneidt T, Holzer D, Hufnagel L (2014). Spatial constraints control cell proliferation in tissues.
+        <i>Proc Natl Acad Sci USA</i> 111:5586&ndash;5591. <a href="https://doi.org/10.1073/pnas.1323016111" target="_blank" rel="noopener">doi:10.1073/pnas.1323016111</a></p>
       </details>
     </div>
   </div>

@@ -23,7 +23,8 @@ const RGB = {
   red:   [255, 45, 35],     // mCherry / mKO2
   green: [45, 255, 70],     // mVenus / mAG
   cer:   [70, 140, 255],    // Cerulean
-  white: [235, 235, 235],   // Cerulean pseudo-coloured white (Qucci G0)
+  cerQ:  [60, 215, 255],    // Cerulean for Qucci p27K⁻: greener, so that with full red it adds up to white (G0)
+  white: [235, 235, 235],   // legend swatch for Qucci G0 (red + Cerulean)
 };
 const css = c => `rgb(${c.join(',')})`;
 
@@ -121,10 +122,11 @@ const REPORTERS = {
   },
   qucci: {
     name: 'Qucci', desc: 'Fucci(CA) + p27K⁻-Cerulean marking quiescent (G0) cells',
-    ch: [RGB.red, RGB.green, RGB.white], chNames: ['hCdt1(CA)', 'hGem', 'p27K⁻'],
-    // p27K⁻ is high in G0 and shows a small transient peak in mid-G1 of cycling cells (red + white = pink)
-    fn: (p, f, g0, m, sc) => g0 ? [0.25, 0, 1] : [...fucciCA(p, f, false, m, sc), p === 0 ? 0.4 * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
-    legend: [[RGB.red, 'G1'], [[255, 150, 160], 'mid-G1 (p27 peak)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.white, 'G0 (needs contact inhibition)']],
+    ch: [RGB.red, RGB.green, RGB.cerQ], chNames: ['hCdt1(CA)', 'hGem', 'p27K⁻'], quiescent: true,
+    // p27K⁻ is high in G0, where Cdt1 is also high (red + blue = white), and shows a small transient peak
+    // in mid-G1 of cycling cells (red + a little blue = pink)
+    fn: (p, f, g0, m, sc) => g0 ? [1, 0, 1] : [...fucciCA(p, f, false, m, sc), p === 0 ? 0.4 * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
+    legend: [[RGB.red, 'G1'], [[255, 150, 160], 'mid-G1 (p27 peak)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.white, 'G0: red + blue → white (needs contact inhibition)']],
   },
   arl: {
     name: 'Arl13b-Fucci2a', desc: 'Fucci2a + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
@@ -165,9 +167,15 @@ const CONTROLS = [
         ['channel', 'Wound assay (wraps top/bottom)']] },
     { id: 'R', label: 'Cell radius at division', min: 5, max: 20, step: 0.5, val: 10, unit: 'µm' },
     { id: 'ci', label: 'Contact inhibition (G0 arrest)', type: 'check', val: true },
+    { id: 'autoPause', label: 'Pause at confluence (growth stopped)', type: 'check', val: true },
     { id: 'conf', label: 'Arrest at confluence ≥', min: 30, max: 120, step: 5, val: 75, unit: '%' },
     { id: 'tArrest', label: 'Time to arrest when crowded', min: 0, max: 12, step: 0.25, val: 2, unit: 'h' },
     { id: 'rPoint', label: 'Restriction point', min: 0, max: 100, step: 5, val: 70, fmt: v => `${v}% through G1` },
+  ]},
+  { group: 'Dispersal after division', below: true, items: [
+    { id: 'burstT', label: 'Fast migration after birth', min: 0, max: 8, step: 0.5, val: 3,
+      fmt: v => v > 0 ? `${v} h` : 'off' },
+    { id: 'burstV', label: 'Extra speed in that period', min: 0, max: 40, step: 1, val: 10, unit: 'µm/h' },
   ]},
   { group: 'Initial conditions (on Reset)', below: true, items: [
     { id: 'N0', label: 'Initial cells', min: 1, max: 2000, step: 1, val: 150 },
@@ -176,6 +184,12 @@ const CONTROLS = [
     { id: 'scratchW', label: 'Scratch / wound gap width', min: 50, max: 1200, step: 10, val: 500, unit: 'µm' },
     { id: 'sync', label: 'Cycle state', type: 'select', val: 'async',
       options: [['async', 'Asynchronous'], ['sync', 'Synchronised (start of G1)']] },
+  ]},
+  { group: 'Track recording (Fucci_Tools)', below: true, items: [
+    { id: 'record', label: 'Record tracks', type: 'check', val: false },
+    { id: 'frameMin', label: 'Frame interval', min: 5, max: 60, step: 5, val: 20, unit: 'min' },
+    { id: 'nTrack', label: 'Founder cells tracked', min: 1, max: 500, step: 1, val: 50 },
+    { id: 'noise', label: 'Measurement noise', min: 0, max: 20, step: 1, val: 5, unit: '%' },
   ]},
 ];
 // Display state for the channel bar under the image (like a multichannel confocal TIFF)
@@ -237,8 +251,13 @@ function buildControls() {
         b.addEventListener('click', () => { scratch(); updateStats(); });
         fs.appendChild(b);
       }
-      if (c.id === 'reporter') {
-
+      if (c.id === 'noise') {   // download the recorded tracks as a Fucci_Tools results table
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'subbtn'; b.id = 'recDownload'; b.textContent = 'Download tracks (CSV)';
+        b.title = 'Fucci_Tools results table: one row per tracked cell per frame, with reporter intensities';
+        b.addEventListener('click', downloadTracks);
+        const st = document.createElement('div'); st.className = 'recstatus'; st.id = 'recStatus';
+        fs.append(b, st);
       }
     }
     (g.below ? document.getElementById('sliders-below') : root).appendChild(fs);
@@ -249,6 +268,7 @@ function onParam(c) {
   if (c.id === 'hurst') FBM = fitFBM(P.hurst);
   if (c.cycle) computeTheory();
   if (c.id === 'logy') drawCharts();
+  if (c.id === 'record') { if (P.record) startRecording(); else { rec.on = false; updateRecUI(); } }
   if (c.id === 'reporter') {
     updateReporterUI();
     try { const u = new URL(location.href); u.searchParams.set('reporter', P.reporter); history.replaceState(null, '', u); } catch (e) { /* file:// */ }
@@ -366,6 +386,10 @@ const VX = new Float64Array(MAXC), VY = new Float64Array(MAXC); // smoothed disp
 const AR = new Float64Array(MAXC), C2 = new Float64Array(MAXC), S2 = new Float64Array(MAXC), ALN = new Float64Array(MAXC);
 const AR_SPARSE = 2.5, AR_CROWDED = 1.6, AR_MITOSIS = 1.05, AR_TAU = 0.5;   // aspect ratios; relaxation time (h)
 const ROT_NOISE = 0.1;                                                       // rotational diffusion of the axis (1/h)
+// Post-division dispersal (Riddell et al. 2023, PLoS Biol): newly born cells migrate fast and persistently for the
+// first few hours of interphase, sisters heading apart along the division axis. BA is the heading of that run
+// (radians, slowly diffusing) and BEND the time it ends.
+const BA = new Float64Array(MAXC), BEND = new Float64Array(MAXC);
 // Cell size: each cell has an ideal radius for its cycle stage, from R/√2 at birth to R at division (area doubles).
 // The actual radius relaxes towards it, but growth stalls while the cell is compressed, and division halves the area.
 // So in a packed sheet cells get smaller with each division instead of piling on top of each other.
@@ -382,6 +406,10 @@ function idealRadius(i) {
 }
 function setRadius(i) { RAD[i] = idealRadius(i); OVL[i] = 0; }
 const NEXT = new Int32Array(MAXC);
+// Track recording: ID is the cell's track in the recording (−1 if not tracked). CLK is the cell's cycling time
+// since birth (paused in G0) and STC the CLK at which its current stage began, so exported traces can place
+// each frame within its stage rather than at the stage midpoint.
+const ID = new Int32Array(MAXC), CLK = new Float64Array(MAXC), STC = new Float64Array(MAXC);
 let n = 0, t = 0, nextRecord = 0;
 let series = [];        // {t, n, f:[NPH], g0}
 let cycleTimes = [];    // measured birth→division times
@@ -400,6 +428,7 @@ function addCell(x, y, phase, stage, birth, theta) {
   TAU[i] = expRand(rateOf(phase));
   BIRTH[i] = birth;
   NB[i] = 0; G0[i] = 0; VX[i] = 0; VY[i] = 0; AR[i] = AR_SPARSE; ALN[i] = 0;
+  ID[i] = -1; CLK[i] = 0; STC[i] = 0; BEND[i] = -Infinity;
   for (let k = i * FBM_MAX * 2, e = k + FBM_MAX * 2; k < e; k++) OU[k] = gauss();   // stationary start
   if (phase > 0) committed++;
   setRadius(i);
@@ -412,7 +441,8 @@ function removeCell(i) {
   if (i === j) return;
   X[i] = X[j]; Y[i] = Y[j]; TH[i] = TH[j]; TAU[i] = TAU[j]; BIRTH[i] = BIRTH[j];
   PH[i] = PH[j]; ST[i] = ST[j]; NB[i] = NB[j]; G0[i] = G0[j]; RAD[i] = RAD[j]; OVL[i] = OVL[j];
-  VX[i] = VX[j]; VY[i] = VY[j]; AR[i] = AR[j]; ALN[i] = ALN[j]; OU.copyWithin(i * FBM_MAX * 2, j * FBM_MAX * 2, (j + 1) * FBM_MAX * 2);
+  VX[i] = VX[j]; VY[i] = VY[j]; AR[i] = AR[j]; ALN[i] = ALN[j]; ID[i] = ID[j]; CLK[i] = CLK[j]; STC[i] = STC[j]; BA[i] = BA[j]; BEND[i] = BEND[j];
+  OU.copyWithin(i * FBM_MAX * 2, j * FBM_MAX * 2, (j + 1) * FBM_MAX * 2);
 }
 
 /* ---------------- theory ---------------- */
@@ -478,7 +508,7 @@ function lfact(m) { let s = 0; for (let i = 2; i <= m; i++) s += Math.log(i); re
 
 /* ---------------- initialisation ---------------- */
 function reset() {
-  n = 0; t = 0; nextRecord = 0; series = []; cycleTimes = []; committed = 0; stepCount = 0;
+  n = 0; t = 0; nextRecord = 0; series = []; confluentPaused = false; pauseRequest = false; cycleTimes = []; committed = 0; stepCount = 0;
   updateCumT();
   const R = P.R;
   const sample = () => {
@@ -512,6 +542,7 @@ function reset() {
     addCell(clamp(x, R, W - R), clamp(y, R, H - R), s.p, s.j, NaN);
   }
   record();
+  if (P.record) startRecording();
   drawCharts();
 }
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -638,6 +669,12 @@ function step() {
     const ct = Math.cos(TH[i]), st = Math.sin(TH[i]);
     const along = (mx * ct + my * st) * fa, perp = (-mx * st + my * ct) * fp;
     mx = along * ct - perp * st; my = along * st + perp * ct;
+    // post-division burst: a persistent run away from the sister, fading out over its last half hour
+    if (t < BEND[i]) {
+      const v = P.burstV * Math.min(1, (BEND[i] - t) / 0.5) * DT;
+      mx += v * Math.cos(BA[i]); my += v * Math.sin(BA[i]);
+      BA[i] += Math.sqrt(2 * ROT_NOISE * DT) * gauss();
+    }
     VX[i] = 0.9 * VX[i] + 0.1 * mx; VY[i] = 0.9 * VY[i] + 0.1 * my;
 
     // long axis: nematic alignment with touching neighbours, turning towards the direction of travel, and noise
@@ -678,11 +715,12 @@ function step() {
     else if (P.ci && crowded && PH[i] === 0 && ST[i] < P.rPoint / 100 * kOf(0) && Math.random() < pArrest) G0[i] = 1;
     if (G0[i]) continue;
 
-    TAU[i] -= DT;
+    TAU[i] -= DT; CLK[i] += DT;
     const rStage = Math.ceil(P.rPoint / 100 * kOf(0));   // first G1 stage past the restriction point
     while (TAU[i] <= 0) {
       // restriction point checkpoint: a crowded cell cannot commit; it arrests in G0 here instead
       if (P.ci && crowded && PH[i] === 0 && ST[i] + 1 === rStage) { G0[i] = 1; TAU[i] = DT; break; }
+      STC[i] = CLK[i] + TAU[i];   // the next stage began TAU (≤ 0) ago
       ST[i]++;
       if (ST[i] >= kOf(PH[i])) {
         // near the memory cap, hold cells at the end of G1 (red) rather than let them commit to division
@@ -697,6 +735,7 @@ function step() {
 
   t += DT;
   if (t >= nextRecord) record();
+  if (rec.on && t >= rec.next - 1e-9) sampleFrame();
 }
 
 function divide(i) {
@@ -713,17 +752,39 @@ function divide(i) {
   const a = TH[i] + 0.2 * gauss(), off = 0.7 * RAD[i] / Math.SQRT2;
   const ca = Math.cos(a) * off, sa = Math.sin(a) * off;
   const x = X[i], y = Y[i];
+  const mTrack = rec.on && ID[i] >= 0 ? rec.tracks[ID[i]] : null;
+  if (mTrack) mTrack.endClk = CLK[i] + carry;   // cycling time at division ends the mother's last stage
+  ID[i] = mTrack ? newTrack(mTrack.name + 'a', 0, mTrack) : -1;
+  CLK[i] = -carry; STC[i] = 0;
   X[i] = x + ca; Y[i] = y + sa; TH[i] = a;
   PH[i] = 0; ST[i] = 0; BIRTH[i] = tDiv; TAU[i] = carry + expRand(rateOf(0));
   const rd = RAD[i] / Math.SQRT2;       // area halves
   RAD[i] = rd;
   const j = addCell(x - ca, y - sa, 0, 0, tDiv, a + Math.PI);
   AR[i] = AR_MITOSIS;
+  BA[i] = a; BEND[i] = P.burstT > 0 ? tDiv + P.burstT : -Infinity;
   if (j >= 0) {
+    BA[j] = a + Math.PI; BEND[j] = BEND[i];
     TAU[j] = carry + expRand(rateOf(0)); RAD[j] = rd; AR[j] = AR_MITOSIS;
+    CLK[j] = -carry;
+    if (mTrack) ID[j] = newTrack(mTrack.name + 'b', 0, mTrack);
     // sisters inherit opposite motility memory, so they move apart along the division axis
     for (let k = 0, bi = i * FBM_MAX * 2, bj = j * FBM_MAX * 2; k < FBM_MAX * 2; k++) OU[bj + k] = -OU[bi + k];
   }
+}
+
+// Auto-pause: once the dish is covered and the population has stopped growing (contact inhibition, or the
+// cell cap), nothing new happens, so pause rather than keep spending CPU. Fires once per run; Play resumes.
+const STALL_H = 12, STALL_GROWTH = 0.02, CONFLUENT_COVER = 0.7;
+let confluentPaused = false, pauseRequest = false;
+function checkConfluence() {
+  if (!P.autoPause || confluentPaused || t < STALL_H || !running) return;
+  let k = series.length - 1;
+  while (k > 0 && series[k].t > t - STALL_H) k--;
+  if (series[k].t > t - STALL_H + 1e-9 || n > (1 + STALL_GROWTH) * series[k].n) return;
+  let cover = 0;
+  for (let i = 0; i < n; i++) cover += RAD[i] * RAD[i];
+  if (Math.PI * cover / (W * H) >= CONFLUENT_COVER) { confluentPaused = true; pauseRequest = true; }
 }
 
 function record() {
@@ -733,11 +794,131 @@ function record() {
   series.push({ t, n, f: f.map(v => n ? v / n : 0), g0: n ? g0 / n : 0 });
   if (series.length > 2000) series = series.filter((_, i) => i % 2 === 0 || i === series.length - 1);
   nextRecord = t + RECORD_EVERY;
+  checkConfluence();
 }
 
 function scratch() {
   const half = P.scratchW / 2;
   for (let i = n - 1; i >= 0; i--) if (Math.abs(X[i] - W / 2) < half) removeCell(i);
+}
+
+/* ---------------- track recording (Fucci_Tools results table) ----------------
+   Founder cells are picked at random when recording starts. Each founder is track "N" (Mother? = 1); at division its
+   daughters become "Na" and "Nb" (Mother? = 0), their daughters "Naa", "Nab", and so on. Only the cell state is stored
+   per frame; intensities are computed at download with the current reporter, so one recording can be exported
+   for any reporter. Positions are unwrapped across periodic edges so tracks stay continuous (1 µm = 1 px). */
+const rec = { on: false, tracks: [], rows: [], frame: 0, next: 0, nFounders: 0, full: false };
+const REC_F = 10;              // fields per row: track, frame, x, y, phase, stage, K, CLK, STC, G0
+const REC_MAX_ROWS = 400000;   // keeps the CSV to a few tens of MB
+
+function newTrack(name, mother, parent) {
+  rec.tracks.push({ name, mother, endClk: NaN,
+    rx: parent ? parent.rx : NaN, ry: parent ? parent.ry : NaN, ux: parent ? parent.ux : NaN, uy: parent ? parent.uy : NaN });
+  return rec.tracks.length - 1;
+}
+
+function startRecording() {
+  Object.assign(rec, { on: true, tracks: [], rows: [], frame: 0, next: t, nFounders: 0, full: false });
+  ID.fill(-1, 0, n);
+  const idx = Array.from({ length: n }, (_, i) => i), m = Math.min(P.nTrack, n);
+  for (let k = 0; k < m; k++) {   // partial Fisher–Yates: m random founders
+    const r = k + Math.floor(Math.random() * (n - k));
+    [idx[k], idx[r]] = [idx[r], idx[k]];
+    ID[idx[k]] = newTrack(String(++rec.nFounders), 1, null);
+  }
+  sampleFrame();
+}
+
+function sampleFrame() {
+  const perX = P.boundary === 'periodic', perY = perX || P.boundary === 'channel';
+  rec.frame++;
+  for (let i = 0; i < n; i++) {
+    const id = ID[i];
+    if (id < 0) continue;
+    const tr = rec.tracks[id];
+    let ux = X[i], uy = Y[i];
+    if (!Number.isNaN(tr.rx)) {   // unwrap: shortest displacement since the last frame, across periodic edges
+      let dx = X[i] - tr.rx, dy = Y[i] - tr.ry;
+      if (perX) dx -= W * Math.round(dx / W);
+      if (perY) dy -= H * Math.round(dy / H);
+      ux = tr.ux + dx; uy = tr.uy + dy;
+    }
+    tr.rx = X[i]; tr.ry = Y[i]; tr.ux = ux; tr.uy = uy;
+    rec.rows.push(id, rec.frame, ux, uy, PH[i], ST[i], kOf(PH[i]), CLK[i], STC[i], G0[i]);
+  }
+  rec.next += P.frameMin / 60;
+  if (rec.rows.length >= REC_MAX_ROWS * REC_F) {
+    rec.on = false; rec.full = true; P.record = false; inputs.record.inp.checked = false;
+  }
+  updateRecUI();
+}
+
+function updateRecUI() {
+  const el = document.getElementById('recStatus'), btn = document.getElementById('recDownload');
+  if (!el) return;
+  const rows = rec.rows.length / REC_F;
+  btn.disabled = rows === 0;
+  if (!rows && !rec.on) { el.textContent = 'Off. Tick to record tracks from now (or from t = 0 on Reset).'; return; }
+  const hrs = ((rec.frame - 1) * P.frameMin / 60).toFixed(1);
+  el.textContent = `${rec.on ? 'Recording' : rec.full ? 'Stopped (row limit reached)' : 'Stopped'}: ` +
+    `${rec.nFounders} founders, ${rec.tracks.length} tracks, ${rec.frame} frames (${hrs} h), ${rows.toLocaleString()} rows`;
+}
+
+function downloadTracks() {
+  const rows = rec.rows, nr = rows.length / REC_F;
+  if (!nr) return;
+  const rep = REPORTERS[P.reporter];
+  updateCumT();
+  const T = [0, 1, 2, 3].map(q => P['T' + q]), tot = cumT[NPH];
+  const cumK = [0]; for (let p = 0; p < NPH; p++) cumK.push(cumK[p] + kOf(p));
+  const AMP = 1000, BG = 30, BF = 800, nz = P.noise / 100;
+  const meas = v => Math.max(0, BG + AMP * v + nz * AMP * Math.sqrt(0.02 + v) * gauss());   // camera offset + shot-like noise
+  const f4 = v => v.toFixed(4);
+  const imageId = `FucciSim_${P.reporter}`;
+
+  // rows of each track, in frame order (rows were appended frame by frame)
+  const byTrack = rec.tracks.map(() => []);
+  for (let r = 0; r < nr; r++) byTrack[rows[r * REC_F]].push(r);
+  // lineage order: 1, 1a, 1aa, 1ab, 1b, ..., 2, ...
+  const order = rec.tracks.map((_, k) => k).filter(k => byTrack[k].length).sort((a, b) => {
+    const A = rec.tracks[a].name, B = rec.tracks[b].name, na = parseInt(A, 10), nb = parseInt(B, 10);
+    if (na !== nb) return na - nb;
+    const sa = A.replace(/^\d+/, ''), sb = B.replace(/^\d+/, '');
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  });
+
+  const lines = [' ,Image_ID,Track,Mother?,Frame,X,Y,Ch1_Mean,Ch2_Mean,Ch3_Mean,Ch4_Mean'];
+  let num = 1;
+  for (const k of order) {
+    const tr = rec.tracks[k], list = byTrack[k], L = list.length;
+    const g = list.map(r => cumK[rows[r * REC_F + 4]] + rows[r * REC_F + 5]);   // global stage index of each row
+    const nextDiff = new Int32Array(L);   // first later row in a different stage
+    for (let q = L - 1; q >= 0; q--) nextDiff[q] = q + 1 >= L ? -1 : g[q + 1] !== g[q] ? q + 1 : nextDiff[q + 1];
+    for (let q = 0; q < L; q++) {
+      const o = list[q] * REC_F, frame = rows[o + 1], ux = rows[o + 2], uy = rows[o + 3];
+      const p = rows[o + 4], st = rows[o + 5], K = rows[o + 6], clk = rows[o + 7], stc = rows[o + 8], g0 = rows[o + 9] === 1;
+      // When does this stage end? It lasted at least until its last sampled frame (clkLast). If the next stage seen
+      // is d stages on (or the track ends in division, d stages from the end of the cycle), the stage ends in
+      // that gap and the d stages share it equally. Otherwise use the mean stage length.
+      const qn = nextDiff[q], clkLast = rows[list[qn >= 0 ? qn - 1 : L - 1] * REC_F + 7];
+      let end = Math.max(stc + T[p] / K, clkLast + DT);
+      if (qn >= 0 && g[qn] > g[q]) end = clkLast + (rows[list[qn] * REC_F + 8] - clkLast) / (g[qn] - g[q]);
+      else if (qn < 0 && !Number.isNaN(tr.endClk)) end = clkLast + (tr.endClk - clkLast) / Math.max(1, cumK[NPH] - g[q]);
+      const u = end > stc ? clamp((clk - stc) / (end - stc), 0, 1) : 0.5;
+      const f = Math.max(1e-3, Math.min(1, (st + u) / K)), m = p === NPH - 1 && f >= M_FRAC;
+      const v = rep.fn(p, f, g0, m, (cumT[p] + f * T[p]) / tot);
+      const X0 = Math.round(ux), Y0 = Math.round(uy);
+      // Fucci_Tools profile order: Ch1 cyan (Cerulean), Ch2 green (hGem), Ch3 red (hCdt1), Ch4 brightfield
+      const c1 = meas(rep.ch.length > 2 && !rep.cilia ? v[2] : 0), c2 = meas(v[1]), c3 = meas(v[0]);
+      const c4 = Math.max(0, BF + 0.5 * nz * AMP * gauss());
+      lines.push([num++, imageId, tr.name, tr.mother, frame, X0, Y0, f4(c1), f4(c2), f4(c3), f4(c4)].join(','));
+    }
+  }
+  const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = `${imageId}_Results.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /* ---------------- rendering ---------------- */
@@ -920,6 +1101,7 @@ function render() {
   c.textAlign = 'left';
   const days = Math.floor(t / 24), hrs = t - days * 24, pad = 12 * dpr;
   c.fillText(`t = ${t.toFixed(1)} h  (${days} d ${hrs.toFixed(0)} h)   N = ${n}`, pad, pad + 10 * dpr);
+  if (confluentPaused && !running) c.fillText('Paused: confluent, growth has stopped. Press Play to continue.', pad, pad + 26 * dpr);
 }
 
 /* ---------------- stats ---------------- */
@@ -927,7 +1109,7 @@ const statsEl = document.getElementById('stats');
 function visibleColours() {
   // classify what an observer would score by eye with the current reporter
   const rep = REPORTERS[P.reporter], out = { red: 0, yellow: 0, green: 0, white: 0, dark: 0 };
-  const isQucci = rep.ch[2] === RGB.white;
+  const isQucci = !!rep.quiescent;
   for (let i = 0; i < n; i++) {
     const v = intensities(rep, i);
     if (isQucci && v[2] > 0.5) out.white++;
@@ -948,7 +1130,7 @@ function updateStats() {
   const vis = visibleColours();
   const sw = c => `<span class="dot" style="background:${c}"></span>`;
   const visStr = [['#ff2d23', vis.red], ['#ffdc32', vis.yellow], ['#2dff46', vis.green]]
-    .concat(REPORTERS[P.reporter].ch[2] === RGB.white ? [['#ebebeb', vis.white]] : [])
+    .concat(REPORTERS[P.reporter].quiescent ? [['#ebebeb', vis.white]] : [])
     .map(([c, v]) => `${sw(c)}${pc(v)}`).join(' ') + ` <small>% (dim ${pc(vis.dark)})</small>`;
   const tiles = [
     ['Cells', `${n}`],
@@ -1066,7 +1248,7 @@ function drawTrace() {
   };
   for (let k = 0; k < rep.ch.length; k++) {
     if (rep.cilia && k === 2) continue;   // Arl13b channel carries only the cilium, drawn below
-    curve(st.map(q => rep.fn(q.p, q.f, false, q.m, q.sc)[k] || 0), css(rep.ch[k] === RGB.white ? RGB.cer : rep.ch[k]), 2.2);   // Qucci p27K⁻ is Cerulean: draw it blue, not its white pseudo-colour
+    curve(st.map(q => rep.fn(q.p, q.f, false, q.m, q.sc)[k] || 0), css(rep.ch[k]), 2.2);
   }
   if (rep.cilia) curve(st.map(q => (q.p === 0 ? q.f > 0.3 : !q.m) ? 0.92 : 0), css(RGB.cer), 1.8, [4, 3]);   // cilium present / absent
   c.setLineDash([]); c.lineWidth = 1;
@@ -1130,7 +1312,8 @@ function drawCharts() {
 let running = true, frame = 0;
 const playBtn = document.getElementById('play');
 
-let lastTs = null, stepDebt = 0;
+let lastTs = null, stepDebt = 0, viewDirty = true;
+for (const ev of ['input', 'change', 'click', 'keydown']) document.addEventListener(ev, () => { viewDirty = true; });
 function loop(ts) {
   // advance simulated time at SPEEDS[P.speedIdx] h per real second, independent of refresh rate
   const dtReal = lastTs === null ? 0 : Math.min(0.1, (ts - lastTs) / 1000);   // cap catch-up after tab switches
@@ -1139,10 +1322,16 @@ function loop(ts) {
     stepDebt += SPEEDS[P.speedIdx] * dtReal / DT;
     const nSteps = Math.floor(stepDebt);
     stepDebt -= nSteps;
-    for (let k = 0; k < nSteps; k++) step();
+    for (let k = 0; k < nSteps && !pauseRequest; k++) step();
+    if (pauseRequest) { pauseRequest = false; togglePlay(); }
+    viewDirty = true;
   }
-  render();
-  if (frame % 10 === 0) { updateStats(); drawCharts(); }
+  // while paused, redraw only after something changes (a control, a click, a key, a resize)
+  if (viewDirty) {
+    render();
+    if (running ? frame % 10 === 0 : true) { updateStats(); drawCharts(); }
+    viewDirty = running;
+  }
   frame++;
   requestAnimationFrame(loop);
 }
@@ -1162,9 +1351,10 @@ view.addEventListener('click', e => {
   let u = (e.clientX - rect.left) / rect.width, v = (e.clientY - rect.top) / rect.height;
   if (P.split) { u = (u * 2) % 1; v = (v * 2) % 1; }   // any montage panel maps to the same field
   const x = u * W, y = v * H;
-  addCell(clamp(x, P.R, W - P.R), clamp(y, P.R, H - P.R), 0, 0, t);
+  const i = addCell(clamp(x, P.R, W - P.R), clamp(y, P.R, H - P.R), 0, 0, t);
+  if (i >= 0 && rec.on) ID[i] = newTrack(String(++rec.nFounders), 1, null);   // a cell you add is always tracked
 });
-window.addEventListener('resize', () => { sizeView(); sizeCharts(); drawCharts(); });
+window.addEventListener('resize', () => { sizeView(); sizeCharts(); drawCharts(); viewDirty = true; });
 
 buildControls();
 // Any control can be set from the URL, e.g. ?reporter=qucci&layout=wound, so other pages can link to a set-up
@@ -1179,6 +1369,7 @@ for (const [k, v] of new URLSearchParams(location.search)) {
 document.getElementById('phaseLegend').innerHTML = PHASE_NAMES
   .map((nm, p) => `<span style="color:${PHASE_CSS[p]}">${nm}</span>`).join(' · ') + ' · dashed: theory';
 updateReporterUI();
+updateRecUI();
 FBM = fitFBM(P.hurst);
 sizeView();
 sizeCharts();
