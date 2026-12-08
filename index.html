@@ -176,8 +176,10 @@
                 <a href="https://doi.org/10.1016/j.molcel.2017.10.001" target="_blank" rel="noopener">Sakaue-Sawano et al. (2017)</a> and <a href="https://doi.org/10.1371/journal.pbio.3004036" target="_blank" rel="noopener">Sudderick et al. (2026)</a>.</li>
               <li><b>Qucci:</b> Fucci(CA) plus p27K<sup>&minus;</sup>-Cerulean (blue): high in G0, where Cdt1 is also high, so G0 cells look white (red + blue). Cycling cells show a small mid-G1 peak (pink).</li>
               <li><b>H2B / H1.0-Cerulean:</b> follows DNA content (0.45 in G1, rising through S to 0.6 in G2) and reaches 1 in M as chromatin condenses.</li>
-              <li><b>Arl13b-Cerulean cilium:</b> assembles once G1 is 30% complete (or in G0), persists through G1/S, S and G2, and is resorbed just before M
-                (<a href="https://doi.org/10.1016/j.devcel.2018.10.027" target="_blank" rel="noopener">Ford et al., 2018</a>).</li>
+              <li><b>Arl13b-Cerulean cilium:</b> fitted to the 16 daughter tracks in the Fucci_Tools Arl13b-Fucci2a example. Each cell's cilium appears
+                at a cycle fraction drawn from N(0.39, 0.12²) (late G1), persists through G1/S, S and G2 while growing from 0.75 to 1.25 times
+                a per-cell length (lognormal, median 3.7&nbsp;&micro;m), and is resorbed at mitosis; G0 cells keep a full-length cilium.
+                The cilium is drawn 1.75 times its length so it is visible.</li>
             </ul>
           </section>
 
@@ -195,7 +197,7 @@
               <li><b>Track recording:</b> with <i>Record tracks</i> ticked, randomly chosen founder cells and all their descendants are sampled every frame interval.
                 <i>Download tracks</i> saves a <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table:
                 founders are tracks <i>N</i> (Mother? = 1), daughters <i>N</i>a / <i>N</i>b, then <i>N</i>aa, <i>N</i>ab and so on. X/Y are in px at 1&nbsp;&micro;m/px, unwrapped across periodic edges.
-                The channels are Ch1 Cerulean, Ch2 hGem, Ch3 hCdt1, Ch4 brightfield, each an offset plus 1000&nbsp;&times; reporter level plus noise (cilia columns are not exported).</li>
+                The channels are Ch1 Cerulean, Ch2 hGem, Ch3 hCdt1, Ch4 brightfield, each an offset plus 1000&nbsp;&times; reporter level plus noise. Arl13b-Fucci2a exports also carry the Fucci_Tools cilium <i>Length</i> column (&micro;m, 0 when there is no cilium). The Image_ID, <code>FucciSim_&lt;reporter&gt;_&lt;interval&gt;min</code>, lets the <a href="https://richiemort79.github.io/mortlab-fucci-analysis/">analysis page</a> set the time step automatically.</li>
             </ul>
           </section>
 

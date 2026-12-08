@@ -34,7 +34,7 @@ Built by [The Mort Lab](https://wp.lancs.ac.uk/mortlab/) at Lancaster University
 | `ca` | Fucci(CA) | G1 red (from birth), S green, G2/M yellow |
 | `h1ca` | H1.0-Fucci(CA) | as Fucci(CA), plus H1.0-Cerulean in all nuclei, as in the FuChi chicken |
 | `qucci` | Qucci | as Fucci(CA), plus p27K⁻-Cerulean: pink in mid-G1, white in G0 (needs contact inhibition on) |
-| `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium, assembled in G1 and resorbed just before M |
+| `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium that appears in late G1, lengthens through S/G2 and is resorbed at mitosis (timing and length fitted to tracked cells); exports include the cilium length |
 
 ### Sharing a set-up
 Every control can be set from the URL, so you can link to a particular scenario, e.g.
@@ -59,11 +59,13 @@ Every control can be set from the URL, so you can link to a particular scenario,
 ## Exporting tracks for Fucci_Tools
 Tick **Record tracks**, let the simulation run, then click **Download tracks (CSV)**. The file is a results table
 in the [Fucci_Tools](https://github.com/richiemort79/fucci_tools) format (`Image_ID, Track, Mother?, Frame, X, Y, Ch1–Ch4_Mean`),
-so it opens in the Fucci_Tools plotting macros (leave *Cilia Length* unticked).
+so it opens in the Fucci_Tools plotting macros and in the [Fucci analysis page](https://richiemort79.github.io/mortlab-fucci-analysis/),
+which reads the frame interval and reporter from the file's `Image_ID` (`FucciSim_<reporter>_<interval>min`).
 
 - **Lineages:** a set number of founder cells (default 50) are chosen at random when recording starts, and any cell you click in is added. A founder is track `N` (`Mother?` = 1). Its daughters are `Na` and `Nb`, then `Naa`, `Nab` and so on (`Mother?` = 0).
 - **Frames** are taken every frame interval (default 20 min). **X/Y** are in pixels at 1 µm/px, kept continuous across periodic edges.
 - **Channels** follow the Fucci_Tools profile order: Ch1 cyan (Cerulean, where the reporter has a nuclear one), Ch2 green (hGem), Ch3 red (hCdt1), Ch4 brightfield. Each value is a camera offset (30) plus 1000 × the reporter level, plus adjustable measurement noise.
+- **Cilia:** Arl13b-Fucci2a exports add the Fucci_Tools `Length` column, the cilium length in µm (0 when there is none).
 - Intensities are calculated when you download, using the reporter selected at that moment, so one run can be exported for several reporters.
 
 ## The model in brief
@@ -99,3 +101,6 @@ Sakaue-Sawano A, Yo M, Komatsu N, et al., Miyawaki A (2017). Genetically encoded
 Streichan SJ, Hoerner CR, Schneidt T, Holzer D, Hufnagel L (2014). Spatial constraints control cell proliferation in tissues. *Proc Natl Acad Sci USA* 111:5586–5591. [doi:10.1073/pnas.1323016111](https://doi.org/10.1073/pnas.1323016111)
 
 Sudderick ZR, Briggs T, et al., Mort RL, Glover JD (2026). FuChi is a cell cycle biosensor for tracking cell cycle dynamics during avian development. *PLoS Biol* 24:e3004036. [doi:10.1371/journal.pbio.3004036](https://doi.org/10.1371/journal.pbio.3004036)
+
+## Licence
+MIT. See [LICENSE](LICENSE).

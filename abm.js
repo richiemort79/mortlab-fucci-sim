@@ -132,7 +132,7 @@ const REPORTERS = {
     name: 'Arl13b-Fucci2a', desc: 'Fucci2a + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1', 'hGem', 'Arl13b'],
     fn: (p, f, g0, m, sc) => [...fucciSA(p, f, g0, m, sc), 0], cilia: true,   // channel 3 carries only the cilia
-    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: G0/G1 → resorbed just before M']],
+    legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: from late G1, grows, resorbed at M']],
   },
 };
 
@@ -410,6 +410,7 @@ const NEXT = new Int32Array(MAXC);
 // since birth (paused in G0) and STC the CLK at which its current stage began, so exported traces can place
 // each frame within its stage rather than at the stage midpoint.
 const ID = new Int32Array(MAXC), CLK = new Float64Array(MAXC), STC = new Float64Array(MAXC);
+const CON = new Float64Array(MAXC), CLEN = new Float64Array(MAXC);   // primary cilium: onset (cycle fraction), length scale (µm)
 let n = 0, t = 0, nextRecord = 0;
 let series = [];        // {t, n, f:[NPH], g0}
 let cycleTimes = [];    // measured birth→division times
@@ -429,6 +430,7 @@ function addCell(x, y, phase, stage, birth, theta) {
   BIRTH[i] = birth;
   NB[i] = 0; G0[i] = 0; VX[i] = 0; VY[i] = 0; AR[i] = AR_SPARSE; ALN[i] = 0;
   ID[i] = -1; CLK[i] = 0; STC[i] = 0; BEND[i] = -Infinity;
+  newCilium(i);
   for (let k = i * FBM_MAX * 2, e = k + FBM_MAX * 2; k < e; k++) OU[k] = gauss();   // stationary start
   if (phase > 0) committed++;
   setRadius(i);
@@ -442,6 +444,7 @@ function removeCell(i) {
   X[i] = X[j]; Y[i] = Y[j]; TH[i] = TH[j]; TAU[i] = TAU[j]; BIRTH[i] = BIRTH[j];
   PH[i] = PH[j]; ST[i] = ST[j]; NB[i] = NB[j]; G0[i] = G0[j]; RAD[i] = RAD[j]; OVL[i] = OVL[j];
   VX[i] = VX[j]; VY[i] = VY[j]; AR[i] = AR[j]; ALN[i] = ALN[j]; ID[i] = ID[j]; CLK[i] = CLK[j]; STC[i] = STC[j]; BA[i] = BA[j]; BEND[i] = BEND[j];
+  CON[i] = CON[j]; CLEN[i] = CLEN[j];
   OU.copyWithin(i * FBM_MAX * 2, j * FBM_MAX * 2, (j + 1) * FBM_MAX * 2);
 }
 
@@ -755,7 +758,7 @@ function divide(i) {
   const mTrack = rec.on && ID[i] >= 0 ? rec.tracks[ID[i]] : null;
   if (mTrack) mTrack.endClk = CLK[i] + carry;   // cycling time at division ends the mother's last stage
   ID[i] = mTrack ? newTrack(mTrack.name + 'a', 0, mTrack) : -1;
-  CLK[i] = -carry; STC[i] = 0;
+  CLK[i] = -carry; STC[i] = 0; newCilium(i);
   X[i] = x + ca; Y[i] = y + sa; TH[i] = a;
   PH[i] = 0; ST[i] = 0; BIRTH[i] = tDiv; TAU[i] = carry + expRand(rateOf(0));
   const rd = RAD[i] / Math.SQRT2;       // area halves
@@ -808,7 +811,7 @@ function scratch() {
    per frame; intensities are computed at download with the current reporter, so one recording can be exported
    for any reporter. Positions are unwrapped across periodic edges so tracks stay continuous (1 µm = 1 px). */
 const rec = { on: false, tracks: [], rows: [], frame: 0, next: 0, nFounders: 0, full: false };
-const REC_F = 10;              // fields per row: track, frame, x, y, phase, stage, K, CLK, STC, G0
+const REC_F = 12;              // fields per row: track, frame, x, y, phase, stage, K, CLK, STC, G0, cilium onset, cilium length scale
 const REC_MAX_ROWS = 400000;   // keeps the CSV to a few tens of MB
 
 function newTrack(name, mother, parent) {
@@ -844,7 +847,7 @@ function sampleFrame() {
       ux = tr.ux + dx; uy = tr.uy + dy;
     }
     tr.rx = X[i]; tr.ry = Y[i]; tr.ux = ux; tr.uy = uy;
-    rec.rows.push(id, rec.frame, ux, uy, PH[i], ST[i], kOf(PH[i]), CLK[i], STC[i], G0[i]);
+    rec.rows.push(id, rec.frame, ux, uy, PH[i], ST[i], kOf(PH[i]), CLK[i], STC[i], G0[i], CON[i], CLEN[i]);
   }
   rec.next += P.frameMin / 60;
   if (rec.rows.length >= REC_MAX_ROWS * REC_F) {
@@ -874,7 +877,7 @@ function downloadTracks() {
   const AMP = 1000, BG = 30, BF = 800, nz = P.noise / 100;
   const meas = v => Math.max(0, BG + AMP * v + nz * AMP * Math.sqrt(0.02 + v) * gauss());   // camera offset + shot-like noise
   const f4 = v => v.toFixed(4);
-  const imageId = `FucciSim_${P.reporter}`;
+  const imageId = `FucciSim_${P.reporter}_${P.frameMin}min`;   // the analysis page reads the frame interval from this
 
   // rows of each track, in frame order (rows were appended frame by frame)
   const byTrack = rec.tracks.map(() => []);
@@ -887,7 +890,8 @@ function downloadTracks() {
     return sa < sb ? -1 : sa > sb ? 1 : 0;
   });
 
-  const lines = [' ,Image_ID,Track,Mother?,Frame,X,Y,Ch1_Mean,Ch2_Mean,Ch3_Mean,Ch4_Mean'];
+  // Arl13b-Fucci2a also gets the Fucci_Tools cilia Length column (pixels = µm here; 0 = no cilium)
+  const lines = [' ,Image_ID,Track,Mother?,Frame,X,Y,Ch1_Mean,Ch2_Mean,Ch3_Mean,Ch4_Mean' + (rep.cilia ? ',Length' : '')];
   let num = 1;
   for (const k of order) {
     const tr = rec.tracks[k], list = byTrack[k], L = list.length;
@@ -906,12 +910,17 @@ function downloadTracks() {
       else if (qn < 0 && !Number.isNaN(tr.endClk)) end = clkLast + (tr.endClk - clkLast) / Math.max(1, cumK[NPH] - g[q]);
       const u = end > stc ? clamp((clk - stc) / (end - stc), 0, 1) : 0.5;
       const f = Math.max(1e-3, Math.min(1, (st + u) / K)), m = p === NPH - 1 && f >= M_FRAC;
-      const v = rep.fn(p, f, g0, m, (cumT[p] + f * T[p]) / tot);
+      const sc = (cumT[p] + f * T[p]) / tot, v = rep.fn(p, f, g0, m, sc);
       const X0 = Math.round(ux), Y0 = Math.round(uy);
       // Fucci_Tools profile order: Ch1 cyan (Cerulean), Ch2 green (hGem), Ch3 red (hCdt1), Ch4 brightfield
       const c1 = meas(rep.ch.length > 2 && !rep.cilia ? v[2] : 0), c2 = meas(v[1]), c3 = meas(v[0]);
       const c4 = Math.max(0, BF + 0.5 * nz * AMP * gauss());
-      lines.push([num++, imageId, tr.name, tr.mother, frame, X0, Y0, f4(c1), f4(c2), f4(c3), f4(c4)].join(','));
+      const row = [num++, imageId, tr.name, tr.mother, frame, X0, Y0, f4(c1), f4(c2), f4(c3), f4(c4)];
+      if (rep.cilia) {   // measured length scatters by about 12% at the default 5% noise, like hand-traced cilia
+        const L = ciliumLength(sc, rows[o + 10], rows[o + 11], g0, m);
+        row.push(f4(L > 0 ? Math.max(0.5, L * (1 + 2.5 * nz * gauss())) : 0));
+      }
+      lines.push(row.join(','));
     }
   }
   const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }));
@@ -935,12 +944,22 @@ const intensities = (rep, i) => rep.fn(PH[i], progress(i), G0[i] === 1, inMitosi
 const M_FRAC = 0.75;
 const inMitosis = i => PH[i] === NPH - 1 && ST[i] >= M_FRAC * kOf(NPH - 1);
 
-// Primary cilium: assembled during G1 (and in G0), persists through G1/S, S and G2, and is
-// resorbed just before mitosis (Ford et al. 2018, Dev Cell)
-function hasCilium(i) {
-  if (G0[i]) return true;
-  return PH[i] === 0 ? progress(i) > 0.3 : !inMitosis(i);
+// Primary cilium (Ford et al. 2018, Dev Cell), fitted to the 16 Arl13b-Fucci2a daughter tracks in the Fucci_Tools example:
+// it appears 39 ± 12% of the way through the cycle (late G1), persists through G1/S, S and G2 while lengthening
+// (about 3 → 5 µm), and is resorbed at mitosis. Each cell draws its own onset point (CON, cycle fraction) and length
+// scale (CLEN, µm) at birth; G0 cells keep a full-length cilium.
+const CIL_ON = 0.39, CIL_ON_SD = 0.12, CIL_LEN = 3.7, CIL_LEN_SD = 0.35;   // onset fraction; lognormal median (µm) and σ
+function newCilium(i) {
+  CON[i] = clamp(CIL_ON + CIL_ON_SD * gauss(), 0.15, 0.85);
+  CLEN[i] = CIL_LEN * Math.exp(CIL_LEN_SD * gauss());
 }
+// cilium length (µm) at cycle fraction sc: 0.75 × the cell's scale at onset, rising to 1.25 × by division
+function ciliumLength(sc, on, len, g0, mitotic) {
+  if (g0) return len;
+  if (mitotic || sc < on) return 0;
+  return len * (0.75 + 0.5 * (sc - on) / (1 - on));
+}
+const ciliumOf = i => ciliumLength(cyclePos(i), CON[i], CLEN[i], G0[i] === 1, inMitosis(i));
 
 function sizeView() {
   const dpr = window.devicePixelRatio || 1;
@@ -1030,8 +1049,9 @@ function drawPanel(c, ox, oy, size, chans, bodies, mode) {
     c.lineCap = 'round';
     c.beginPath();
     for (let i = 0; i < n; i++) {
-      if (!hasCilium(i)) continue;
-      const r0 = 0.75 * RAD[i] * s, r1 = 1.45 * RAD[i] * s;
+      const L = ciliumOf(i);
+      if (L <= 0) continue;
+      const r0 = 0.75 * RAD[i] * s, r1 = r0 + 1.75 * L * s;   // drawn 1.75 × its length so it is visible
       const a = TH[i] + Math.PI + 0.6;   // trailing edge, near the nucleus
       eachImage(i, s, m, (x, y) => {
         c.moveTo(x + r0 * Math.cos(a), y + r0 * Math.sin(a));
@@ -1250,7 +1270,14 @@ function drawTrace() {
     if (rep.cilia && k === 2) continue;   // Arl13b channel carries only the cilium, drawn below
     curve(st.map(q => rep.fn(q.p, q.f, false, q.m, q.sc)[k] || 0), css(rep.ch[k]), 2.2);
   }
-  if (rep.cilia) curve(st.map(q => (q.p === 0 ? q.f > 0.3 : !q.m) ? 0.92 : 0), css(RGB.cer), 1.8, [4, 3]);   // cilium present / absent
+  // mean cilium length through the cycle, as a fraction of the longest (cells differ in onset, so it ramps up in late G1)
+  if (rep.cilia) {
+    const ons = Array.from({ length: 71 }, (_, k) => 0.15 + 0.01 * k), wts = ons.map(on => Math.exp(-0.5 * ((on - CIL_ON) / CIL_ON_SD) ** 2));
+    const wsum = wts.reduce((x, y) => x + y, 0);
+    const Lm = st.map(q => ons.reduce((sum, on, k) => sum + wts[k] * ciliumLength(q.sc, on, 1, false, q.m), 0) / wsum);
+    const mx = Math.max(...Lm) || 1;
+    curve(Lm.map(v => 0.92 * v / mx), css(RGB.cer), 1.8, [4, 3]);
+  }
   c.setLineDash([]); c.lineWidth = 1;
 }
 
