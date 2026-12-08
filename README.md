@@ -59,7 +59,7 @@ Every control can be set from the URL, so you can link to a particular scenario,
 ## Exporting tracks for Fucci_Tools
 Tick **Record tracks**, let the simulation run, then click **Download tracks (CSV)**. The file is a results table
 in the [Fucci_Tools](https://github.com/richiemort79/fucci_tools) format (`Image_ID, Track, Mother?, Frame, X, Y, Ch1–Ch4_Mean`),
-so it opens in the Fucci_Tools plotting macros and in the [Fucci analysis page](https://richiemort79.github.io/mortlab-fucci-analysis/),
+so it opens in [Fucci_Tools](https://github.com/richiemort79/fucci_tools) and in the [Fucci analysis page](https://richiemort79.github.io/mortlab-fucci-analysis/),
 which reads the frame interval and reporter from the file's `Image_ID` (`FucciSim_<reporter>_<interval>min`).
 
 - **Lineages:** a set number of founder cells (default 50) are chosen at random when recording starts, and any cell you click in is added. A founder is track `N` (`Mother?` = 1). Its daughters are `Na` and `Nb`, then `Naa`, `Nab` and so on (`Mother?` = 0).
