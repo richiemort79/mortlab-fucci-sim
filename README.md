@@ -33,7 +33,7 @@ Built by [The Mort Lab](https://wp.lancs.ac.uk/mortlab/) at Lancaster University
 | `h2bsa` | H2B-Fucci(SA) | as Fucci(SA), plus H2B-Cerulean in all nuclei (follows DNA content, bright in M as chromatin condenses) |
 | `ca` | Fucci(CA) | G1 red (from birth), S green, G2/M yellow |
 | `h1ca` | H1.0-Fucci(CA) | as Fucci(CA), plus H1.0-Cerulean in all nuclei, as in the FuChi chicken |
-| `qucci` | Qucci | as Fucci(CA), plus p27K⁻-Cerulean: pink in mid-G1, white in G0 (needs contact inhibition on) |
+| `qucci` | Qucci | as Fucci(CA), plus p27K⁻-Cerulean: pink in mid-G1 (peak at half the G0 level), white in G0 (needs contact inhibition on) |
 | `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium that appears in late G1, lengthens through S/G2 and is resorbed at mitosis (timing and length fitted to tracked cells); exports include the cilium length |
 
 ### Sharing a set-up

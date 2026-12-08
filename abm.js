@@ -97,6 +97,9 @@ function histone(p, f, mitosis) {
   return p < 2 ? 0.45 : p === 2 ? 0.45 + 0.15 * f : 0.6;
 }
 
+// Qucci p27K⁻: G0 cells are at 1; cycling cells peak at Q_PEAK in mid-G1 (pink, not white). G0 is scored above
+// Q_G0, midway, which leaves room for noise on both sides (the analysis page uses the same cut-off)
+const Q_PEAK = 0.5, Q_G0 = 0.75;
 const REPORTERS = {
   sa: {
     name: 'Fucci(SA) / Fucci2a', desc: 'mCherry-hCdt1(30/120) + mVenus-hGem(1/110)',
@@ -123,9 +126,9 @@ const REPORTERS = {
   qucci: {
     name: 'Qucci', desc: 'Fucci(CA) + p27K⁻-Cerulean marking quiescent (G0) cells',
     ch: [RGB.red, RGB.green, RGB.cerQ], chNames: ['hCdt1(CA)', 'hGem', 'p27K⁻'], quiescent: true,
-    // p27K⁻ is high in G0, where Cdt1 is also high (red + blue = white), and shows a small transient peak
+    // p27K⁻ is high in G0, where Cdt1 is also high (red + blue = white), and shows a transient peak at half that
     // in mid-G1 of cycling cells (red + a little blue = pink)
-    fn: (p, f, g0, m, sc) => g0 ? [1, 0, 1] : [...fucciCA(p, f, false, m, sc), p === 0 ? 0.4 * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
+    fn: (p, f, g0, m, sc) => g0 ? [1, 0, 1] : [...fucciCA(p, f, false, m, sc), p === 0 ? Q_PEAK * Math.exp(-(((f - 0.5) / 0.17) ** 2)) : 0],
     legend: [[RGB.red, 'G1'], [[255, 150, 160], 'mid-G1 (p27 peak)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.white, 'G0: red + blue → white (needs contact inhibition)']],
   },
   arl: {
@@ -1132,7 +1135,7 @@ function visibleColours() {
   const isQucci = !!rep.quiescent;
   for (let i = 0; i < n; i++) {
     const v = intensities(rep, i);
-    if (isQucci && v[2] > 0.5) out.white++;
+    if (isQucci && v[2] > Q_G0) out.white++;
     else if (v[0] > 0.4 && v[1] > 0.4) out.yellow++;
     else if (v[0] > 0.4) out.red++;
     else if (v[1] > 0.4) out.green++;
