@@ -783,6 +783,8 @@ function divide(i) {
 // cell cap), nothing new happens, so pause rather than keep spending CPU. Fires once per run; Play resumes.
 const STALL_H = 12, STALL_GROWTH = 0.02, CONFLUENT_COVER = 0.7;
 let confluentPaused = false, pauseRequest = false;
+// fraction of the dish covered by cells (discs; overlaps counted twice, so it can pass 100% when packed)
+function coverNow() { let s = 0; for (let i = 0; i < n; i++) s += RAD[i] * RAD[i]; return Math.PI * s / (W * H); }
 function checkConfluence() {
   if (!P.autoPause || confluentPaused || t < STALL_H || !running) return;
   let k = series.length - 1;
@@ -1157,6 +1159,7 @@ function updateStats() {
     .map(([c, v]) => `${sw(c)}${pc(v)}`).join(' ') + ` <small>% (dim ${pc(vis.dark)})</small>`;
   const tiles = [
     ['Cells', `${n}`],
+    ['Confluence', `${(100 * coverNow()).toFixed(0)} <small>%</small>`],   // area covered by cells (the analysis page's D correction uses this)
     ['Arrested in G0', `${(100 * last.g0).toFixed(0)} <small>%</small>`],
     ['Visible nuclei (scored by colour)', visStr, 'wide'],
     ['G1 / G1-S / S / G2-M', `${last.f.map(v => (100 * v).toFixed(0)).join(' / ')} <small>%</small>`, 'wide'],
