@@ -19,7 +19,7 @@ Built by [The Mort Lab](https://wp.lancs.ac.uk/mortlab/) at Lancaster University
 - **Testing analysis:** export tracks in the [Fucci_Tools](https://github.com/richiemort79/fucci_tools) format, with known lineages, phases and noise, and run them through your own pipeline.
 
 ## Using it
-- **Play / Pause** (space bar) and **Reset** (restarts with the initial conditions). Click the image to add a cell.
+- **Play / Pause** (space bar) and **Reset** (restarts with the initial conditions; changing one of them restarts too). Click the image to add a cell.
 - **Controls:** the left-hand panel sets playback speed, reporter, phase durations and motility. The panels below the image set mechanics and contact inhibition, dispersal after division, seeding and track recording.
 - **Channels:** the bar under the image works like a multichannel confocal image. Toggle each channel (keys **1–3**) and the cytoplasm (**B**), switch between Colour and Grey, or open a **Split** montage (**S**) of each channel next to the merge.
 - **Charts:** population (dashed: uninhibited exponential growth), phase fractions (dashed: theoretical stable fractions) and the measured cycle-time histogram against theory. The small trace under the controls shows each reporter through one average cycle.

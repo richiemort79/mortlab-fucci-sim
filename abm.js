@@ -180,12 +180,12 @@ const CONTROLS = [
       fmt: v => v > 0 ? `${v} h` : 'off' },
     { id: 'burstV', label: 'Extra speed in that period', min: 0, max: 40, step: 1, val: 10, unit: 'µm/h' },
   ]},
-  { group: 'Initial conditions (on Reset)', below: true, items: [
-    { id: 'N0', label: 'Initial cells', min: 1, max: 2000, step: 1, val: 150 },
-    { id: 'layout', label: 'Seeding', type: 'select', val: 'colony',
+  { group: 'Initial conditions (restarts the run)', below: true, items: [
+    { id: 'N0', label: 'Initial cells', min: 1, max: 2000, step: 1, val: 150, restart: true },
+    { id: 'layout', label: 'Seeding', type: 'select', val: 'colony', restart: true,
       options: [['uniform', 'Uniform'], ['colony', 'Central colony'], ['confluent', 'Near-confluent'], ['wound', 'Wound healing (two edges)']] },
     { id: 'scratchW', label: 'Scratch / wound gap width', min: 50, max: 1200, step: 10, val: 500, unit: 'µm' },
-    { id: 'sync', label: 'Cycle state', type: 'select', val: 'async',
+    { id: 'sync', label: 'Cycle state', type: 'select', val: 'async', restart: true,
       options: [['async', 'Asynchronous'], ['sync', 'Synchronised (start of G1)']] },
   ]},
   { group: 'Track recording (Fucci_Tools)', below: true, items: [
@@ -272,6 +272,9 @@ function onParam(c) {
   if (c.cycle) computeTheory();
   if (c.id === 'logy') drawCharts();
   if (c.id === 'record') { if (P.record) startRecording(); else { rec.on = false; updateRecUI(); } }
+  // Starting conditions restart the run, so they can be explored directly. The gap width only does so for wound seeding:
+  // otherwise it sets the width for 'Scratch a wound now', and the current culture is kept.
+  if (c.restart || (c.id === 'scratchW' && P.layout === 'wound')) { reset(); updateStats(); }
   if (c.id === 'reporter') {
     updateReporterUI();
     try { const u = new URL(location.href); u.searchParams.set('reporter', P.reporter); history.replaceState(null, '', u); } catch (e) { /* file:// */ }
