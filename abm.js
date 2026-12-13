@@ -259,8 +259,12 @@ function buildControls() {
         b.type = 'button'; b.className = 'subbtn'; b.id = 'recDownload'; b.textContent = 'Download tracks (CSV)';
         b.title = 'Fucci_Tools results table: one row per tracked cell per frame, with reporter intensities';
         b.addEventListener('click', downloadTracks);
+        const o = document.createElement('button');
+        o.type = 'button'; o.className = 'subbtn'; o.id = 'recAnalyse'; o.textContent = 'Open in the analysis page';
+        o.title = 'Open the recorded tracks in the Fucci analysis page, in a new tab';
+        o.addEventListener('click', openInAnalysis);
         const st = document.createElement('div'); st.className = 'recstatus'; st.id = 'recStatus';
-        fs.append(b, st);
+        fs.append(b, o, st);
       }
     }
     (g.below ? document.getElementById('sliders-below') : root).appendChild(fs);
@@ -869,15 +873,17 @@ function updateRecUI() {
   if (!el) return;
   const rows = rec.rows.length / REC_F;
   btn.disabled = rows === 0;
+  document.getElementById('recAnalyse').disabled = rows === 0;
   if (!rows && !rec.on) { el.textContent = 'Off. Tick to record tracks from now (or from t = 0 on Reset).'; return; }
   const hrs = ((rec.frame - 1) * P.frameMin / 60).toFixed(1);
   el.textContent = `${rec.on ? 'Recording' : rec.full ? 'Stopped (row limit reached)' : 'Stopped'}: ` +
     `${rec.nFounders} founders, ${rec.tracks.length} tracks, ${rec.frame} frames (${hrs} h), ${rows.toLocaleString()} rows`;
 }
 
-function downloadTracks() {
+// the recorded tracks as a Fucci_Tools results table: { name, text }, or null if nothing has been recorded
+function tracksTable() {
   const rows = rec.rows, nr = rows.length / REC_F;
-  if (!nr) return;
+  if (!nr) return null;
   const rep = REPORTERS[P.reporter];
   updateCumT();
   const T = [0, 1, 2, 3].map(q => P['T' + q]), tot = cumT[NPH];
@@ -931,11 +937,34 @@ function downloadTracks() {
       lines.push(row.join(','));
     }
   }
-  const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }));
+  return { name: `${imageId}_Results.csv`, text: lines.join('\n') + '\n' };
+}
+function downloadTracks() {
+  const t = tracksTable();
+  if (!t) return;
+  const url = URL.createObjectURL(new Blob([t.text], { type: 'text/csv' }));
   const a = document.createElement('a');
-  a.href = url; a.download = `${imageId}_Results.csv`;
+  a.href = url; a.download = t.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// Open the analysis page in a new tab and hand it the table once it says it is ready (as the lineage tool does). The
+// page reads the reporter and frame interval from the table's Image_ID; positions are in µm (1 µm per pixel).
+const ANALYSIS_URL = location.protocol === 'file:' ? new URL('../mortlab-fucci-analysis/index.html', location.href).href
+  : 'https://richiemort79.github.io/mortlab-fucci-analysis/';
+function openInAnalysis() {
+  const t = tracksTable();
+  if (!t) return;
+  const w = window.open(ANALYSIS_URL);
+  if (!w) { alert('The browser blocked the new tab. Allow pop-ups for this page, or download the tracks instead.'); return; }
+  const msg = { type: 'fucci-table', name: t.name, csv: t.text, dt: P.frameMin, cal: 1, preset: P.reporter };
+  const target = ANALYSIS_URL.startsWith('file:') ? '*' : new URL(ANALYSIS_URL).origin;   // a page on disk has no origin to name
+  const onReady = e => {
+    if (e.source !== w || !e.data || e.data.type !== 'fucci-ready') return;
+    window.removeEventListener('message', onReady);
+    w.postMessage(msg, target);
+  };
+  window.addEventListener('message', onReady);
 }
 
 /* ---------------- rendering ---------------- */

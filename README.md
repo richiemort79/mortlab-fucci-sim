@@ -61,6 +61,7 @@ Tick **Record tracks**, let the simulation run, then click **Download tracks (CS
 in the [Fucci_Tools](https://github.com/richiemort79/fucci_tools) format (`Image_ID, Track, Mother?, Frame, X, Y, Ch1–Ch4_Mean`),
 so it opens in [Fucci_Tools](https://github.com/richiemort79/fucci_tools) and in the [Fucci analysis page](https://richiemort79.github.io/mortlab-fucci-analysis/),
 which reads the frame interval and reporter from the file's `Image_ID` (`FucciSim_<reporter>_<interval>min`).
+**Open in the analysis page** skips the download and opens the recorded tracks there in a new tab.
 
 - **Lineages:** a set number of founder cells (default 50) are chosen at random when recording starts, and any cell you click in is added. A founder is track `N` (`Mother?` = 1). Its daughters are `Na` and `Nb`, then `Naa`, `Nab` and so on (`Mother?` = 0).
 - **Frames** are taken every frame interval (default 20 min). **X/Y** are in pixels at 1 µm/px, kept continuous across periodic edges.
