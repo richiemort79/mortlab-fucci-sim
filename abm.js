@@ -256,11 +256,11 @@ function buildControls() {
       }
       if (c.id === 'noise') {   // download the recorded tracks as a Fucci_Tools results table
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'subbtn'; b.id = 'recDownload'; b.textContent = 'Download tracks (CSV)';
+        b.type = 'button'; b.className = 'subbtn primary'; b.id = 'recDownload'; b.textContent = 'Download Fucci_Tools table';
         b.title = 'Fucci_Tools results table: one row per tracked cell per frame, with reporter intensities';
         b.addEventListener('click', downloadTracks);
         const o = document.createElement('button');
-        o.type = 'button'; o.className = 'subbtn'; o.id = 'recAnalyse'; o.textContent = 'Open in the analysis page';
+        o.type = 'button'; o.className = 'subbtn primary'; o.id = 'recAnalyse'; o.textContent = 'Open in the analysis page';
         o.title = 'Open the recorded tracks in the Fucci analysis page, in a new tab';
         o.addEventListener('click', openInAnalysis);
         const st = document.createElement('div'); st.className = 'recstatus'; st.id = 'recStatus';

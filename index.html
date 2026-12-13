@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fucci Simulator – The Mort Lab</title>
 <link rel="icon" href="https://wp.lancs.ac.uk/mortlab/files/2019/11/cropped-logo-2-270x270.png">
-<!-- bump ?v=202612121000 whenever abm.js or style.css change, so a browser never pairs this page with a cached old script -->
-<link rel="stylesheet" href="style.css?v=202612121000">
+<!-- bump ?v=202612132300 whenever abm.js or style.css change, so a browser never pairs this page with a cached old script -->
+<link rel="stylesheet" href="style.css?v=202612132300">
 </head>
 <body>
 <header class="site-header">
@@ -196,7 +196,7 @@
               <li><b>Pause at confluence</b> (on by default): the run pauses once cells cover at least 70% of the dish and the population has grown by less than 2% in the last 12&nbsp;h
                 (contact-inhibited, or at the cap). Press Play to carry on. While paused the image is only redrawn when something changes.</li>
               <li><b>Track recording:</b> with <i>Record tracks</i> ticked, randomly chosen founder cells and all their descendants are sampled every frame interval.
-                <i>Download tracks</i> saves a <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table:
+                <i>Download Fucci_Tools table</i> saves a <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table, and <i>Open in the analysis page</i> opens it there in a new tab:
                 founders are tracks <i>N</i> (Mother? = 1), daughters <i>N</i>a / <i>N</i>b, then <i>N</i>aa, <i>N</i>ab and so on. X/Y are in px at 1&nbsp;&micro;m/px, unwrapped across periodic edges.
                 The channels are Ch1 Cerulean, Ch2 hGem, Ch3 hCdt1, Ch4 brightfield, each an offset plus 1000&nbsp;&times; reporter level plus noise. Arl13b-Fucci2a exports also carry the Fucci_Tools cilium <i>Length</i> column (&micro;m, 0 when there is no cilium). The Image_ID, <code>FucciSim_&lt;reporter&gt;_&lt;interval&gt;min</code>, lets the <a href="https://richiemort79.github.io/mortlab-fucci-analysis/">analysis page</a> set the time step automatically.</li>
             </ul>
@@ -249,6 +249,6 @@
   });
 })();
 </script>
-<script src="abm.js?v=202612132200"></script>
+<script src="abm.js?v=202612132300"></script>
 </body>
 </html>

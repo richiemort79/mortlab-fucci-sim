@@ -108,6 +108,8 @@ button { font: inherit; }
   background: #222; color: #f0f0f0; border: 1px solid #333; border-radius: 4px;
 }
 .subbtn:hover { border-color: #046bd2; }
+.subbtn.primary { background: #046bd2; border-color: #046bd2; color: #fff; }   /* buttons that send results on, as on the other Fucci pages */
+.subbtn.primary:hover { background: #045cb4; }
 
 fieldset { border: 1px solid #2a2a2a; border-radius: 4px; margin: 0 0 8px; padding: 2px 8px 5px; min-width: 0; }
 legend { color: #9a9a9a; font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em; padding: 0 4px; }

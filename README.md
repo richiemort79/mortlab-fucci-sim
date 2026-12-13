@@ -57,7 +57,7 @@ Every control can be set from the URL, so you can link to a particular scenario,
 | `record` | start recording tracks (`1`) | `split` | split-channel view (`1`) |
 
 ## Exporting tracks for Fucci_Tools
-Tick **Record tracks**, let the simulation run, then click **Download tracks (CSV)**. The file is a results table
+Tick **Record tracks**, let the simulation run, then click **Download Fucci_Tools table**. The file is a results table
 in the [Fucci_Tools](https://github.com/richiemort79/fucci_tools) format (`Image_ID, Track, Mother?, Frame, X, Y, Ch1–Ch4_Mean`),
 so it opens in [Fucci_Tools](https://github.com/richiemort79/fucci_tools) and in the [Fucci analysis page](https://richiemort79.github.io/mortlab-fucci-analysis/),
 which reads the frame interval and reporter from the file's `Image_ID` (`FucciSim_<reporter>_<interval>min`).
