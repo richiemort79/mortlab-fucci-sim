@@ -86,7 +86,7 @@ const prof = (key, sc) => {
   return a ? a[j] * (1 - u) + a[j + 1] * u : 0;
 };
 
-// Fucci(SA)/Fucci2a and Fucci(CA): [Cdt1 probe, Geminin probe] at cycle position sc; G0 cells hold high Cdt1
+// Fucci(SA) and Fucci(CA): [Cdt1 probe, Geminin probe] at cycle position sc; G0 cells hold high Cdt1
 function fucciSA(p, f, g0, m, sc) { return g0 ? [1, 0] : [prof('saCdt1', sc), prof('gem', sc)]; }
 function fucciCA(p, f, g0, m, sc) { return g0 ? [1, 0] : [prof('caCdt1', sc), prof('gem', sc)]; }
 
@@ -102,7 +102,7 @@ function histone(p, f, mitosis) {
 const Q_PEAK = 0.5, Q_G0 = 0.75;
 const REPORTERS = {
   sa: {
-    name: 'Fucci(SA) / Fucci2a', desc: 'mCherry-hCdt1(30/120) + mVenus-hGem(1/110)',
+    name: 'Fucci(SA)', desc: 'mCherry-hCdt1(30/120) + mVenus-hGem(1/110)',
     ch: [RGB.red, RGB.green], chNames: ['hCdt1', 'hGem'], fn: fucciSA,
     legend: [[RGB.red, 'G1 (dim in early G1)'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.red, 'G0']],
   },
@@ -132,7 +132,7 @@ const REPORTERS = {
     legend: [[RGB.red, 'G1'], [[255, 150, 160], 'mid-G1 (p27 peak)'], [RGB.green, 'S'], [[255, 220, 50], 'G2/M'], [RGB.white, 'G0: red + blue → white (needs contact inhibition)']],
   },
   arl: {
-    name: 'Arl13b-Fucci2a', desc: 'Fucci2a + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
+    name: 'Arl13b-Fucci(SA)', desc: 'Fucci(SA) + Arl13b-Cerulean primary cilium (cell/cilia cycle biosensor)',
     ch: [RGB.red, RGB.green, RGB.cer], chNames: ['hCdt1', 'hGem', 'Arl13b'],
     fn: (p, f, g0, m, sc) => [...fucciSA(p, f, g0, m, sc), 0], cilia: true,   // channel 3 carries only the cilia
     legend: [[RGB.red, 'G1'], [[255, 220, 50], 'G1/S'], [RGB.green, 'S/G2/M'], [RGB.cer, 'cilium: from late G1, grows, resorbed at M']],
@@ -169,8 +169,8 @@ const CONTROLS = [
       options: [['periodic', 'Periodic (wraps around)'], ['wall', 'Well edge (stop)'], ['reflect', 'Reflecting (bounce)'],
         ['channel', 'Wound assay (wraps top/bottom)']] },
     { id: 'R', label: 'Cell radius at division', min: 5, max: 20, step: 0.5, val: 10, unit: 'µm' },
-    { id: 'ci', label: 'Contact inhibition (G0 arrest)', type: 'check', val: true },
-    { id: 'autoPause', label: 'Pause at confluence (growth stopped)', type: 'check', val: true },
+    { id: 'ci', label: 'Contact inhibition (G0)', type: 'check', val: true },
+    { id: 'autoPause', label: 'Pause at confluence', type: 'check', val: true },
     { id: 'conf', label: 'Arrest at confluence ≥', min: 30, max: 120, step: 5, val: 75, unit: '%' },
     { id: 'tArrest', label: 'Time to arrest when crowded', min: 0, max: 12, step: 0.25, val: 2, unit: 'h' },
     { id: 'rPoint', label: 'Restriction point', min: 0, max: 100, step: 5, val: 70, fmt: v => `${v}% through G1` },
@@ -191,7 +191,7 @@ const CONTROLS = [
   { group: 'Track recording (Fucci_Tools)', below: true, items: [
     { id: 'record', label: 'Record tracks', type: 'check', val: false },
     { id: 'frameMin', label: 'Frame interval', min: 5, max: 60, step: 5, val: 20, unit: 'min' },
-    { id: 'nTrack', label: 'Founder cells tracked', min: 1, max: 500, step: 1, val: 50 },
+    { id: 'nTrack', label: 'Mothers tracked', min: 1, max: 500, step: 1, val: 50 },
     { id: 'noise', label: 'Measurement noise', min: 0, max: 20, step: 1, val: 5, unit: '%' },
   ]},
 ];
@@ -904,7 +904,7 @@ function tracksTable() {
     return sa < sb ? -1 : sa > sb ? 1 : 0;
   });
 
-  // Arl13b-Fucci2a also gets the Fucci_Tools cilia Length column (pixels = µm here; 0 = no cilium)
+  // Arl13b-Fucci(SA) also gets the Fucci_Tools cilia Length column (pixels = µm here; 0 = no cilium)
   const lines = [' ,Image_ID,Track,Mother?,Frame,X,Y,Ch1_Mean,Ch2_Mean,Ch3_Mean,Ch4_Mean' + (rep.cilia ? ',Length' : '')];
   let num = 1;
   for (const k of order) {
@@ -981,7 +981,7 @@ const intensities = (rep, i) => rep.fn(PH[i], progress(i), G0[i] === 1, inMitosi
 const M_FRAC = 0.75;
 const inMitosis = i => PH[i] === NPH - 1 && ST[i] >= M_FRAC * kOf(NPH - 1);
 
-// Primary cilium (Ford et al. 2018, Dev Cell), fitted to the 16 Arl13b-Fucci2a daughter tracks in the Fucci_Tools example:
+// Primary cilium (Ford et al. 2018, Dev Cell), fitted to the 16 Arl13b-Fucci(SA) daughter tracks in the Fucci_Tools example:
 // it appears 39 ± 12% of the way through the cycle (late G1), persists through G1/S, S and G2 while lengthening
 // (about 3 → 5 µm), and is resorbed at mitosis. Each cell draws its own onset point (CON, cycle fraction) and length
 // scale (CLEN, µm) at birth; G0 cells keep a full-length cilium.

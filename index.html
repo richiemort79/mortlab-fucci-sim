@@ -38,7 +38,7 @@
     <h1>Fucci cell cycle simulator</h1>
     <p class="intro">Agent-based model of Fucci-labelled fibroblasts with a multi-stage cell cycle
       (<a href="https://doi.org/10.1007/s11538-017-0356-4" target="_blank" rel="noopener">Yates, Ford &amp; Mort, 2017</a>). Adjust the sliders, or click the field to add a cell.</p>
-    <p class="notice"><b>Research software: use at your own risk.</b> Read <a href="#about" onclick="document.getElementById('about').open = true">About the model</a> for the model, its assumptions and its limits before relying on the results.</p>
+    <p class="notice"><b>Research software: use at your own risk.</b> Read <a href="#about" onclick="document.getElementById('about').open = true">About the model</a> for its assumptions and limits.</p>
 
     <div class="sim">
       <aside class="panel" id="controls">
@@ -171,14 +171,14 @@
             These are drawn as additive channels, so red + green appears yellow. The channel bar toggles each channel (keys 1&ndash;3) and the cytoplasm (B),
             switches between Colour and Grey display, and <b>Split</b> (S) shows a montage of each channel next to the merge.</p>
             <ul>
-              <li><b>Fucci(SA)/Fucci2a:</b> Cdt1(30/120) rises through G1 from near zero (early G1 is dark), persists into G1/S, then decays with an extended tail into S.
+              <li><b>Fucci(SA):</b> Cdt1(30/120) rises through G1 from near zero (early G1 is dark), persists into G1/S, then decays with an extended tail into S.
                 Geminin rises from G1/S through S, G2 and M, and is rapidly degraded before cytokinesis. So G1 is red, G1/S yellow and S/G2/M green.</li>
               <li><b>Fucci(CA):</b> the PIP-box Cdt1 probe accumulates from S/G2 through G2, M and G1, so newborn cells are already red. It is rapidly destroyed at G1/S.
                 So G1 is red, S green and G2/M yellow. Kinetics follow
                 <a href="https://doi.org/10.1016/j.molcel.2017.10.001" target="_blank" rel="noopener">Sakaue-Sawano et al. (2017)</a> and <a href="https://doi.org/10.1371/journal.pbio.3004036" target="_blank" rel="noopener">Sudderick et al. (2026)</a>.</li>
               <li><b>Qucci:</b> Fucci(CA) plus p27K<sup>&minus;</sup>-Cerulean (blue): high in G0, where Cdt1 is also high, so G0 cells look white (red + blue). Cycling cells show a mid-G1 peak at half the G0 level (pink, not white); G0 is scored above three-quarters of the G0 level.</li>
               <li><b>H2B / H1.0-Cerulean:</b> follows DNA content (0.45 in G1, rising through S to 0.6 in G2) and reaches 1 in M as chromatin condenses.</li>
-              <li><b>Arl13b-Cerulean cilium:</b> fitted to the 16 daughter tracks in the Fucci_Tools Arl13b-Fucci2a example. Each cell's cilium appears
+              <li><b>Arl13b-Cerulean cilium:</b> fitted to the 16 daughter tracks in the Fucci_Tools Arl13b-Fucci(SA) example. Each cell's cilium appears
                 at a cycle fraction drawn from N(0.39, 0.12²) (late G1), persists through G1/S, S and G2 while growing from 0.75 to 1.25 times
                 a per-cell length (lognormal, median 3.7&nbsp;&micro;m), and is resorbed at mitosis; G0 cells keep a full-length cilium.
                 The cilium is drawn 1.75 times its length so it is visible.</li>
@@ -196,10 +196,10 @@
               <li><b>Cap:</b> at most 12,000 cells. Near the cap, cells wait at the end of G1.</li>
               <li><b>Pause at confluence</b> (on by default): the run pauses once cells cover at least 70% of the dish and the population has grown by less than 2% in the last 12&nbsp;h
                 (contact-inhibited, or at the cap). Press Play to carry on. While paused the image is only redrawn when something changes.</li>
-              <li><b>Track recording:</b> with <i>Record tracks</i> ticked, randomly chosen founder cells and all their descendants are sampled every frame interval.
+              <li><b>Track recording:</b> with <i>Record tracks</i> ticked, randomly chosen mother cells and all their descendants are sampled every frame interval.
                 <i>Download Fucci_Tools table</i> saves a <a href="https://github.com/richiemort79/fucci_tools" target="_blank" rel="noopener">Fucci_Tools</a> results table, and <i>Open in the analysis page</i> opens it there in a new tab:
-                founders are tracks <i>N</i> (Mother? = 1), daughters <i>N</i>a / <i>N</i>b, then <i>N</i>aa, <i>N</i>ab and so on. X/Y are in px at 1&nbsp;&micro;m/px, unwrapped across periodic edges.
-                The channels are Ch1 Cerulean, Ch2 hGem, Ch3 hCdt1, Ch4 brightfield, each an offset plus 1000&nbsp;&times; reporter level plus noise. Arl13b-Fucci2a exports also carry the Fucci_Tools cilium <i>Length</i> column (&micro;m, 0 when there is no cilium). The Image_ID, <code>FucciSim_&lt;reporter&gt;_&lt;interval&gt;min</code>, lets the <a href="https://richiemort79.github.io/mortlab-fucci-analysis/">analysis page</a> set the time step automatically.</li>
+                mothers are tracks <i>N</i> (Mother? = 1), daughters <i>N</i>a / <i>N</i>b, then <i>N</i>aa, <i>N</i>ab and so on. X/Y are in px at 1&nbsp;&micro;m/px, unwrapped across periodic edges.
+                The channels are Ch1 Cerulean, Ch2 hGem, Ch3 hCdt1, Ch4 brightfield, each an offset plus 1000&nbsp;&times; reporter level plus noise. Arl13b-Fucci(SA) exports also carry the Fucci_Tools cilium <i>Length</i> column (&micro;m, 0 when there is no cilium). The Image_ID, <code>FucciSim_&lt;reporter&gt;_&lt;interval&gt;min</code>, lets the <a href="https://richiemort79.github.io/mortlab-fucci-analysis/">analysis page</a> set the time step automatically.</li>
             </ul>
           </section>
 
@@ -250,6 +250,6 @@
   });
 })();
 </script>
-<script src="abm.js?v=202612132300"></script>
+<script src="abm.js?v=202612280400"></script>
 </body>
 </html>

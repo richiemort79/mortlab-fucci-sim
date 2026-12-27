@@ -16,7 +16,7 @@ Built by [The Mort Lab](https://wp.lancs.ac.uk/mortlab/) at Lancaster University
 
 ## What it's for
 - **Teaching and outreach:** see why Fucci cells are red, yellow or green, how that maps to cell cycle phase, and why the colour mix of a culture changes as it becomes confluent.
-- **Choosing a reporter:** compare Fucci(SA)/Fucci2a, Fucci(CA), the histone-tagged versions, Qucci and Arl13b-Fucci2a on the same simulated culture.
+- **Choosing a reporter:** compare Fucci(SA), Fucci(CA), the histone-tagged versions, Qucci and Arl13b-Fucci(SA) on the same simulated culture.
 - **Planning imaging:** check how phase durations, cycle-time variability, motility and density affect what you would see in a time-lapse.
 - **Testing analysis:** export tracks in the [Fucci_Tools](https://github.com/richiemort79/fucci_tools) format, with known lineages, phases and noise, and run them through your own pipeline.
 
@@ -31,12 +31,12 @@ Built by [The Mort Lab](https://wp.lancs.ac.uk/mortlab/) at Lancaster University
 ### Reporters
 | key | reporter | what you see |
 |---|---|---|
-| `sa` | Fucci(SA) / Fucci2a | G1 red (dim in early G1), G1/S yellow, S/G2/M green |
+| `sa` | Fucci(SA) | G1 red (dim in early G1), G1/S yellow, S/G2/M green |
 | `h2bsa` | H2B-Fucci(SA) | as Fucci(SA), plus H2B-Cerulean in all nuclei (follows DNA content, bright in M as chromatin condenses) |
 | `ca` | Fucci(CA) | G1 red (from birth), S green, G2/M yellow |
 | `h1ca` | H1.0-Fucci(CA) | as Fucci(CA), plus H1.0-Cerulean in all nuclei, as in the FuChi chicken |
 | `qucci` | Qucci | as Fucci(CA), plus p27K⁻-Cerulean: pink in mid-G1 (peak at half the G0 level), white in G0 (needs contact inhibition on) |
-| `arl` | Arl13b-Fucci2a | as Fucci2a, plus an Arl13b-Cerulean primary cilium that appears in late G1, lengthens through S/G2 and is resorbed at mitosis (timing and length fitted to tracked cells); exports include the cilium length |
+| `arl` | Arl13b-Fucci(SA) | as Fucci(SA), plus an Arl13b-Cerulean primary cilium that appears in late G1, lengthens through S/G2 and is resorbed at mitosis (timing and length fitted to tracked cells); exports include the cilium length |
 
 ### Sharing a set-up
 Every control can be set from the URL, so you can link to a particular scenario, e.g.
@@ -65,10 +65,10 @@ so it opens in [Fucci_Tools](https://github.com/richiemort79/fucci_tools) and in
 which reads the frame interval and reporter from the file's `Image_ID` (`FucciSim_<reporter>_<interval>min`).
 **Open in the analysis page** skips the download and opens the recorded tracks there in a new tab.
 
-- **Lineages:** a set number of founder cells (default 50) are chosen at random when recording starts, and any cell you click in is added. A founder is track `N` (`Mother?` = 1). Its daughters are `Na` and `Nb`, then `Naa`, `Nab` and so on (`Mother?` = 0).
+- **Lineages:** a set number of mother cells (default 50) are chosen at random when recording starts, and any cell you click in is added. A mother is track `N` (`Mother?` = 1). Its daughters are `Na` and `Nb`, then `Naa`, `Nab` and so on (`Mother?` = 0).
 - **Frames** are taken every frame interval (default 20 min). **X/Y** are in pixels at 1 µm/px, kept continuous across periodic edges.
 - **Channels** follow the Fucci_Tools profile order: Ch1 cyan (Cerulean, where the reporter has a nuclear one), Ch2 green (hGem), Ch3 red (hCdt1), Ch4 brightfield. Each value is a camera offset (30) plus 1000 × the reporter level, plus adjustable measurement noise.
-- **Cilia:** Arl13b-Fucci2a exports add the Fucci_Tools `Length` column, the cilium length in µm (0 when there is none).
+- **Cilia:** Arl13b-Fucci(SA) exports add the Fucci_Tools `Length` column, the cilium length in µm (0 when there is none).
 - Intensities are calculated when you download, using the reporter selected at that moment, so one run can be exported for several reporters.
 
 ## The model in brief
