@@ -6,7 +6,7 @@
 <title>Fucci Simulator – The Mort Lab</title>
 <link rel="icon" href="https://wp.lancs.ac.uk/mortlab/files/2019/11/cropped-logo-2-270x270.png">
 <!-- bump ?v=202612132300 whenever abm.js or style.css change, so a browser never pairs this page with a cached old script -->
-<link rel="stylesheet" href="style.css?v=202612132300">
+<link rel="stylesheet" href="style.css?v=202612271400">
 </head>
 <body>
 <header class="site-header">
@@ -38,6 +38,7 @@
     <h1>Fucci cell cycle simulator</h1>
     <p class="intro">Agent-based model of Fucci-labelled fibroblasts with a multi-stage cell cycle
       (<a href="https://doi.org/10.1007/s11538-017-0356-4" target="_blank" rel="noopener">Yates, Ford &amp; Mort, 2017</a>). Adjust the sliders, or click the field to add a cell.</p>
+    <p class="notice"><b>Research software: use at your own risk.</b> Read <a href="#about" onclick="document.getElementById('about').open = true">About the model</a> for the model, its assumptions and its limits before relying on the results.</p>
 
     <div class="sim">
       <aside class="panel" id="controls">
@@ -69,7 +70,7 @@
 
     <div class="below">
       <div id="sliders-below"></div>
-      <details class="about">
+      <details class="about" id="about">
         <summary>About the model</summary>
         <div class="about-grid">
 

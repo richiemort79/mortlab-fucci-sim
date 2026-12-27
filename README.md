@@ -12,6 +12,8 @@ Built by [The Mort Lab](https://wp.lancs.ac.uk/mortlab/) at Lancaster University
 
 ![The simulator: a growing colony of Fucci(CA) cells, with controls, reporter channels and live population, phase and cycle-time charts](docs/screenshot.png)
 
+> **Research software: use at your own risk.** Read *About the model* on the page for the model, its assumptions and its limits before relying on the results.
+
 ## What it's for
 - **Teaching and outreach:** see why Fucci cells are red, yellow or green, how that maps to cell cycle phase, and why the colour mix of a culture changes as it becomes confluent.
 - **Choosing a reporter:** compare Fucci(SA)/Fucci2a, Fucci(CA), the histone-tagged versions, Qucci and Arl13b-Fucci2a on the same simulated culture.
