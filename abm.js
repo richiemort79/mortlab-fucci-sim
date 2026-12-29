@@ -983,9 +983,9 @@ const inMitosis = i => PH[i] === NPH - 1 && ST[i] >= M_FRAC * kOf(NPH - 1);
 
 // Primary cilium (Ford et al. 2018, Dev Cell), fitted to the 16 Arl13b-Fucci(SA) daughter tracks in the Fucci_Tools example:
 // it appears 39 ± 12% of the way through the cycle (late G1), persists through G1/S, S and G2 while lengthening
-// (about 3 → 5 µm), and is resorbed at mitosis. Each cell draws its own onset point (CON, cycle fraction) and length
+// (about 4 → 7 µm), and is resorbed at mitosis. Each cell draws its own onset point (CON, cycle fraction) and length
 // scale (CLEN, µm) at birth; G0 cells keep a full-length cilium.
-const CIL_ON = 0.39, CIL_ON_SD = 0.12, CIL_LEN = 3.7, CIL_LEN_SD = 0.35;   // onset fraction; lognormal median (µm) and σ
+const CIL_ON = 0.39, CIL_ON_SD = 0.12, CIL_LEN = 5.5, CIL_LEN_SD = 0.35;   // onset fraction; lognormal median (µm) and σ
 function newCilium(i) {
   CON[i] = clamp(CIL_ON + CIL_ON_SD * gauss(), 0.15, 0.85);
   CLEN[i] = CIL_LEN * Math.exp(CIL_LEN_SD * gauss());
@@ -1088,7 +1088,7 @@ function drawPanel(c, ox, oy, size, chans, bodies, mode) {
     for (let i = 0; i < n; i++) {
       const L = ciliumOf(i);
       if (L <= 0) continue;
-      const r0 = 0.75 * RAD[i] * s, r1 = r0 + 1.75 * L * s;   // drawn 1.75 × its length so it is visible
+      const r0 = 0.75 * RAD[i] * s, r1 = r0 + 1.2 * L * s;   // drawn 1.2 × its length so it is visible
       const a = TH[i] + Math.PI + 0.6;   // trailing edge, near the nucleus
       eachImage(i, s, m, (x, y) => {
         c.moveTo(x + r0 * Math.cos(a), y + r0 * Math.sin(a));
