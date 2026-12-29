@@ -1443,6 +1443,7 @@ view.addEventListener('click', e => {
 window.addEventListener('resize', () => { sizeView(); sizeCharts(); drawCharts(); viewDirty = true; });
 
 buildControls();
+FBM = fitFBM(P.hurst); computeTheory();   // needed by any starting condition set from the URL, which restarts the run
 // Any control can be set from the URL, e.g. ?reporter=qucci&layout=wound, so other pages can link to a set-up
 if (new URLSearchParams(location.search).get('split') === '1') P.split = true;
 for (const [k, v] of new URLSearchParams(location.search)) {
