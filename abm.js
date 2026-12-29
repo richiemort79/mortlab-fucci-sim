@@ -141,10 +141,10 @@ const REPORTERS = {
 
 /* ---------------- controls ---------------- */
 // Playback speeds in simulated hours per real second (slider steps)
-const SPEEDS = [0.25, 0.5, 1, 2, 3, 5, 10, 20, 40, 80, 180];
+const SPEEDS = [0.25, 0.5, 1, 2, 3, 5, 10];
 const CONTROLS = [
   { group: 'Display', items: [
-    { id: 'speedIdx', label: 'Playback speed', min: 0, max: SPEEDS.length - 1, step: 1, val: SPEEDS.indexOf(2),
+    { id: 'speedIdx', label: 'Playback speed', min: 0, max: SPEEDS.length - 1, step: 1, val: SPEEDS.indexOf(1),
       fmt: v => `${SPEEDS[v]} h/s` },
     { id: 'logy', label: 'Log-scale population', type: 'check', val: false },
   ]},
@@ -386,6 +386,22 @@ let FBM = [];   // active components for the current H (refitted when the H slid
 
 /* ---------------- cell state (struct of arrays) ---------------- */
 const X = new Float64Array(MAXC), Y = new Float64Array(MAXC), TH = new Float64Array(MAXC);
+// Drawing only: where each cell was one step ago, and where it is drawn, part-way between the last two steps. The model moves
+// in steps of DT, which rarely line up with the screen's refreshes, so drawing whole steps would look jerky
+const PX = new Float64Array(MAXC), PY = new Float64Array(MAXC), PTH = new Float64Array(MAXC);
+const SX = new Float64Array(MAXC), SY = new Float64Array(MAXC), STH = new Float64Array(MAXC);
+function placeCells(f) {
+  const perX = P.boundary === 'periodic', perY = perX || P.boundary === 'channel';
+  for (let i = 0; i < n; i++) {
+    let dx = X[i] - PX[i], dy = Y[i] - PY[i];
+    if (perX) { if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W; }   // the short way round, across the edge
+    if (perY) { if (dy > H / 2) dy -= H; else if (dy < -H / 2) dy += H; }
+    let x = X[i] - (1 - f) * dx, y = Y[i] - (1 - f) * dy;
+    if (perX) x = (x + W) % W;
+    if (perY) y = (y + H) % H;
+    SX[i] = x; SY[i] = y; STH[i] = TH[i] - (1 - f) * (TH[i] - PTH[i]);
+  }
+}
 const TAU = new Float64Array(MAXC), BIRTH = new Float64Array(MAXC);
 const PH = new Uint8Array(MAXC), ST = new Uint16Array(MAXC), NB = new Uint8Array(MAXC), G0 = new Uint8Array(MAXC);
 const FX = new Float64Array(MAXC), FY = new Float64Array(MAXC);
@@ -435,6 +451,7 @@ function addCell(x, y, phase, stage, birth, theta) {
   const i = n++;
   X[i] = x; Y[i] = y;
   TH[i] = theta ?? Math.random() * 2 * Math.PI;
+  PX[i] = x; PY[i] = y; PTH[i] = TH[i];
   PH[i] = phase; ST[i] = stage;
   TAU[i] = expRand(rateOf(phase));
   BIRTH[i] = birth;
@@ -451,6 +468,7 @@ function removeCell(i) {
   if (PH[i] > 0) committed--;
   const j = --n;
   if (i === j) return;
+  PX[i] = PX[j]; PY[i] = PY[j]; PTH[i] = PTH[j];
   X[i] = X[j]; Y[i] = Y[j]; TH[i] = TH[j]; TAU[i] = TAU[j]; BIRTH[i] = BIRTH[j];
   PH[i] = PH[j]; ST[i] = ST[j]; NB[i] = NB[j]; G0[i] = G0[j]; RAD[i] = RAD[j]; OVL[i] = OVL[j];
   VX[i] = VX[j]; VY[i] = VY[j]; AR[i] = AR[j]; ALN[i] = ALN[j]; ID[i] = ID[j]; CLK[i] = CLK[j]; STC[i] = STC[j]; BA[i] = BA[j]; BEND[i] = BEND[j];
@@ -591,6 +609,7 @@ const CONF_EVERY = 4;   // local confluence only matters on the ~h arrest timesc
 let stepCount = 0;
 
 function step() {
+  PX.set(X.subarray(0, n)); PY.set(Y.subarray(0, n)); PTH.set(TH.subarray(0, n));
   const R = P.R, cf2 = (CI_RANGE / 2) ** 2;   // contact if centre distance < 1.1 × (sum of radii)
   updateCumT();
   const perX = P.boundary === 'periodic', perY = perX || P.boundary === 'channel', hw = W / 2, hh = H / 2;
@@ -774,9 +793,10 @@ function divide(i) {
   const rd = RAD[i] / Math.SQRT2;       // area halves
   RAD[i] = rd;
   const j = addCell(x - ca, y - sa, 0, 0, tDiv, a + Math.PI);
-  AR[i] = AR_MITOSIS;
+  AR[i] = AR_MITOSIS; PTH[i] = a;
   BA[i] = a; BEND[i] = P.burstT > 0 ? tDiv + P.burstT : -Infinity;
   if (j >= 0) {
+    PX[j] = PX[i]; PY[j] = PY[i];   // drawn parting from the mother
     BA[j] = a + Math.PI; BEND[j] = BEND[i];
     TAU[j] = carry + expRand(rateOf(0)); RAD[j] = rd; AR[j] = AR_MITOSIS;
     CLK[j] = -carry;
@@ -1007,7 +1027,7 @@ function sizeView() {
 
 // Periodic boundary: also draw copies of cells near an edge on the opposite side
 function eachImage(i, s, m, fn) {
-  const x = X[i], y = Y[i];
+  const x = SX[i], y = SY[i];
   fn(x * s, y * s);
   const perX = P.boundary === 'periodic', perY = perX || P.boundary === 'channel';
   if (!perX && !perY) return;
@@ -1020,7 +1040,7 @@ function eachImage(i, s, m, fn) {
 // Add a disc (and its periodic images near the edges) to the current path, without per-cell closures
 let rPerX = false, rPerY = false;
 function addDisc(c, i, s, m, r) {
-  const x = X[i], y = Y[i];
+  const x = SX[i], y = SY[i];
   c.moveTo(x * s + r, y * s); c.arc(x * s, y * s, r, 0, 6.283185307179586);
   const ox = rPerX ? (x < m ? W : x > W - m ? -W : 0) : 0, oy = rPerY ? (y < m ? H : y > H - m ? -H : 0) : 0;
   if (ox) { c.moveTo((x + ox) * s + r, y * s); c.arc((x + ox) * s, y * s, r, 0, 6.283185307179586); }
@@ -1048,8 +1068,8 @@ function drawPanel(c, ox, oy, size, chans, bodies, mode) {
     c.beginPath();
     for (let i = 0; i < n; i++) eachImage(i, s, m, (x, y) => {
       const sq = Math.sqrt(AR[i]), rx = RAD[i] * sq * s, ry = RAD[i] / sq * s;   // same area as the mechanical disc
-      c.moveTo(x + rx * Math.cos(TH[i]), y + rx * Math.sin(TH[i]));
-      c.ellipse(x, y, rx, ry, TH[i], 0, 2 * Math.PI);
+      c.moveTo(x + rx * Math.cos(STH[i]), y + rx * Math.sin(STH[i]));
+      c.ellipse(x, y, rx, ry, STH[i], 0, 2 * Math.PI);
     });
     c.fill();
     // nuclear shadow: the nucleus excludes cytoplasm, so Fucci colours stay pure and dim nuclei read as dark
@@ -1089,7 +1109,7 @@ function drawPanel(c, ox, oy, size, chans, bodies, mode) {
       const L = ciliumOf(i);
       if (L <= 0) continue;
       const r0 = 0.75 * RAD[i] * s, r1 = r0 + 1.2 * L * s;   // drawn 1.2 × its length so it is visible
-      const a = TH[i] + Math.PI + 0.6;   // trailing edge, near the nucleus
+      const a = STH[i] + Math.PI + 0.6;   // trailing edge, near the nucleus
       eachImage(i, s, m, (x, y) => {
         c.moveTo(x + r0 * Math.cos(a), y + r0 * Math.sin(a));
         c.lineTo(x + r1 * Math.cos(a), y + r1 * Math.sin(a));
@@ -1124,6 +1144,7 @@ const SPLIT_GAP = 2;   // px (×dpr) between montage panels
 function render() {
   rPerX = P.boundary === 'periodic'; rPerY = rPerX || P.boundary === 'channel';
   const cw = view.width, ch = view.height, dpr = window.devicePixelRatio || 1, c = vctx, rep = REPORTERS[P.reporter];
+  placeCells(Math.min(1, stepDebt));
   if (INT.length < n * 3) INT = new Float32Array(MAXC * 3);
   for (let i = 0; i < n; i++) {
     const v = intensities(rep, i);

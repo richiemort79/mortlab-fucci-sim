@@ -55,7 +55,7 @@ Every control can be set from the URL, so you can link to a particular scenario,
 | `burstT` `burstV` | post-division run: duration (h), extra speed (µm/h) | `R` | cell radius at division (µm) |
 | `ci` | contact inhibition (`1`/`0`) | `conf` | arrest at local confluence (%) |
 | `tArrest` | time to arrest when crowded (h) | `rPoint` | restriction point (% through G1) |
-| `autoPause` | pause at confluence (`1`/`0`) | `speedIdx` | playback speed step (0–10) |
+| `autoPause` | pause at confluence (`1`/`0`) | `speedIdx` | playback speed step (0–6: 0.25, 0.5, 1, 2, 3, 5, 10 h/s) |
 | `record` | start recording tracks (`1`) | `split` | split-channel view (`1`) |
 
 ## Exporting tracks for Fucci_Tools
